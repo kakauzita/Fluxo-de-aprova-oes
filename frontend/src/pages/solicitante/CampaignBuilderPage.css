@@ -945,12 +945,22 @@
   }
 }
 
-/* AUTO-END BLOCK — dimmed, not clickable */
+/* AUTO-END BLOCK — terminal state, high contrast, not clickable */
 .block-card.auto-end {
-  opacity: 0.55;
+  opacity: 1;
   cursor: default;
-  border-style: dashed;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
   pointer-events: none;
+}
+
+.block-card.auto-end .block-type-badge {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.block-card.auto-end .block-body {
+  color: #334155;
 }
 
 .block-card.auto-end .block-header {
@@ -1621,6 +1631,7 @@
   border-radius: 8px;
   width: 100%;
   max-width: 500px;
+  height: auto;
   max-height: 85vh;
   display: flex;
   flex-direction: column;
@@ -1637,6 +1648,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .modal-title {
@@ -1668,7 +1680,80 @@
 .modal-body {
   padding: 24px;
   overflow-y: auto;
-  flex: 1;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.modal-container > .modal-footer {
+  flex-shrink: 0;
+  padding: 16px 24px;
+  border-top: 1px solid var(--builder-border-light);
+  background: var(--builder-surface);
+  border-radius: 0 0 8px 8px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+}
+
+.required-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9a3412;
+  background: #ffedd5;
+  border: 1px solid #fed7aa;
+  padding: 2px 8px;
+  border-radius: 999px;
+  line-height: 1.3;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.operator-tooltip-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.operator-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  transform: none;
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  width: max-content;
+  max-width: 240px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+  z-index: 1100;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+
+.operator-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 16px;
+  transform: none;
+  border-width: 6px 6px 0 6px;
+  border-style: solid;
+  border-color: #ffffff transparent transparent transparent;
+}
+
+.operator-tooltip-wrapper:hover .operator-tooltip,
+.operator-tooltip-wrapper:focus-within .operator-tooltip {
+  opacity: 1;
+  visibility: visible;
 }
 
 .modal-toolbar {

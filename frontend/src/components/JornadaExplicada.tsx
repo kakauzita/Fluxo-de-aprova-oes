@@ -162,8 +162,13 @@ export default function JornadaExplicada({ nodes }: { nodes: JornadaNode[] }) {
         return (
           <div key={key} style={{ marginBottom: '16px' }}>
             <div>
+              {node.delay && node.delay !== 'imediatamente' && (
+                <>
+                  Após <span style={delayChipStyle}>⏱️ {node.delay}</span>,{' '}
+                </>
+              )}
               {isFirstConditional 
-                ? "Nesse momento, o sistema verificará se " 
+                ? (node.delay && node.delay !== 'imediatamente' ? "o sistema verificará se " : "Nesse momento, o sistema verificará se ")
                 : "O sistema então verificará se "}
               <strong style={{ fontWeight: 700 }}>{cleanQuestion}</strong>.
             </div>
@@ -299,7 +304,12 @@ export function mapBlocksToJornadaNodes(list: any[], allBlocks?: any[], numbersM
       }
       return `${amt} ${unit} antes`;
     }
-    if (type === 'date') return `em ${w.date}`;
+    if (type === 'date') {
+      if (!w.date) return 'em data programada';
+      const parts = String(w.date).split('-');
+      const formattedDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : w.date;
+      return `em ${formattedDate}${w.time ? ` às ${w.time}` : ''}`;
+    }
     return 'imediatamente';
   };
 
@@ -350,6 +360,7 @@ export function mapBlocksToJornadaNodes(list: any[], allBlocks?: any[], numbersM
       nodes.push({
         type: 'conditional',
         question: question,
+        delay: b.config?.wait && b.config.wait.type !== 'immediate' ? getDelayText(b.config.wait) : undefined,
         yes: yesNodes,
         no: noNodes
       });

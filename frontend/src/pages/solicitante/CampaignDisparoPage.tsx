@@ -24,15 +24,14 @@ import {
   Lock
 } from 'lucide-react'
 import './CampaignBuilderPage.css'
-
-const MANDATORY_EXCLUSIONS = [
-  'Menores de 18 anos',
-  'CPF Diferente de Regular na RFB',
-  'Pessoas em situação de vulnerabilidade',
-  'Não perturbe CAIXA',
-  'Não perturbe',
-  'Segmento exclusivo e grupo familiar'
-]
+import {
+  MANDATORY_EXCLUSIONS,
+  MANDATORY_EXCLUSION_SLUGS,
+  DispatchTypeSection,
+  MandatoryExclusionsSection,
+  FieldError,
+  getUnitLabel,
+} from '../../components/CampaignFormParts'
 
 const MOCK_PECAS = [
   { id: 'p1', name: 'Bem-vindo à CAIXA', channel: 'PUSH', content: 'Sua conta foi aberta com sucesso. Acesse o app e descubra suas vantagens.' },
@@ -43,14 +42,6 @@ const MOCK_PECAS = [
   { id: 'p6', name: 'Desbloqueio de Cartão', channel: 'WHATSAPP', content: 'Olá! Vimos que seu cartão CAIXA chegou. Que tal desbloqueá-lo agora pelo WhatsApp?' },
   { id: 'p7', name: 'Pontos do Cartão', channel: 'APP CAIXA', content: 'Seu cartão CAIXA acumula pontos que nunca expiram. Conheça as vantagens.' }
 ]
-
-const getUnitLabel = (freq: string, intervalo: number) => {
-  if (freq === 'diaria') return intervalo === 1 ? 'dia' : 'dias'
-  if (freq === 'semanal') return intervalo === 1 ? 'semana' : 'semanas'
-  if (freq === 'mensal') return intervalo === 1 ? 'mês' : 'meses'
-  if (freq === 'anual') return intervalo === 1 ? 'ano' : 'anos'
-  return freq
-}
 
 interface Option {
   id: string
@@ -68,7 +59,7 @@ export default function CampaignDisparoPage() {
   const [recorrenciaFrequencia, setRecorrenciaFrequencia] = useState<string>('mensal')
   const [recorrenciaIntervalo, setRecorrenciaIntervalo] = useState<number>(2)
   const [selectedExclusions, setSelectedExclusions] = useState<string[]>([])
-  const [tempExclusion, setTempExclusion] = useState('')
+  const [showStep1Errors, setShowStep1Errors] = useState(false)
   
   // ─── CSV & Target Mode States ───────────────────────────────────────────────
   const [csvFile, setCsvFile] = useState<File | null>(null)
@@ -261,12 +252,7 @@ export default function CampaignDisparoPage() {
       csvFileName: csvFileName,
       csvRecordsCount: csvRecordsCount,
       exclusoes: [
-        'menores_18',
-        'cpf_irregular_rfb',
-        'vulnerabilidade',
-        'nao_perturbe_caixa',
-        'nao_perturbe',
-        'segmento_exclusivo_familiar',
+        ...MANDATORY_EXCLUSION_SLUGS,
         ...selectedExclusions
       ],
       envioUnico: {
@@ -287,12 +273,32 @@ export default function CampaignDisparoPage() {
 
   const isStep1Valid = useMemo(() => {
     const targetValid = csvFileStatus === 'success'
-    const baseValid = campaignName && targetValid && selectedPeca
+    const baseValid = Boolean(campaignName.trim()) && targetValid && Boolean(selectedPeca) && Boolean(recorrenciaTipo)
     if (momentoEnvio === 'agendado') {
       return baseValid && dataAgendada !== ''
     }
     return baseValid
-  }, [campaignName, csvFileStatus, selectedPeca, momentoEnvio, dataAgendada])
+  }, [campaignName, csvFileStatus, selectedPeca, recorrenciaTipo, momentoEnvio, dataAgendada])
+
+  const handleAdvanceStep = () => {
+    if (!isStep1Valid) {
+      setShowStep1Errors(true)
+      const targets: [boolean, string][] = [
+        [!campaignName.trim(), 'field-campaign-name'],
+        [!recorrenciaTipo, 'field-tipo-disparo'],
+        [csvFileStatus !== 'success', 'field-quem-recebe'],
+        [!selectedPeca, 'field-peca-aprovada'],
+        [momentoEnvio === 'agendado' && !dataAgendada, 'field-data-agendada'],
+      ]
+      const firstInvalid = targets.find(([invalid]) => invalid)
+      if (firstInvalid) {
+        document.getElementById(firstInvalid[1])?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+      return
+    }
+    setShowStep1Errors(false)
+    setStep(2)
+  }
 
   return (
     <div className="builder-container" style={{ padding: '24px 30px', maxWidth: '1280px', margin: '0 auto', fontFamily: 'inherit' }}>
@@ -338,13 +344,13 @@ export default function CampaignDisparoPage() {
           Dados e envio
         </div>
         <div
-          onClick={() => { if (isStep1Valid) { setStep(2); } }}
+          onClick={handleAdvanceStep}
           style={{
             padding: '10px 20px', fontSize: 14, fontWeight: step === 2 ? 700 : 500,
             color: step === 2 ? 'var(--caixa-blue)' : 'var(--text-muted)',
             borderBottom: step === 2 ? '2.5px solid var(--caixa-blue)' : '2.5px solid transparent',
-            cursor: isStep1Valid ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', gap: 8,
-            opacity: isStep1Valid ? 1 : 0.6
+            cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
+            opacity: isStep1Valid ? 1 : 0.7
           }}
         >
           <span style={{
@@ -368,9 +374,9 @@ export default function CampaignDisparoPage() {
                   Detalhes da campanha
                 </h3>
                 <div className="setup-card">
-                  <div className="form-row">
+                  <div className="form-row" id="field-campaign-name">
                     <div className="form-group full">
-                      <label className="form-label" style={{ fontWeight: 700 }}>Nome da campanha</label>
+                      <label className="form-label" style={{ fontWeight: 700, color: showStep1Errors && !campaignName.trim() ? '#dc2626' : undefined }}>Nome da campanha</label>
                       <input
                         type="text"
                         className="form-input"
@@ -378,9 +384,13 @@ export default function CampaignDisparoPage() {
                         value={campaignName}
                         onChange={(e) => setCampaignName(e.target.value)}
                         placeholder="Ex: CAIXA Conta Poupança Premiada 2026"
+                        style={showStep1Errors && !campaignName.trim() ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
                       />
-                      <div style={{ textAlign: 'right', fontSize: '11px', color: '#94a3b8', marginTop: 4 }}>
-                        {campaignName.length}/45
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 2 }}>
+                        <div>{showStep1Errors && !campaignName.trim() && <FieldError message="Campo obrigatório" />}</div>
+                        <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: 4 }}>
+                          {campaignName.length}/45
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -406,96 +416,19 @@ export default function CampaignDisparoPage() {
                 </div>
               </div>
 
-              {/* Secção: Tipo de disparo */}
-              <div className="setup-section">
-                <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--caixa-blue)', borderLeft: '4px solid var(--caixa-blue)', paddingLeft: 14, marginBottom: 16 }}>
-                  Tipo de disparo
-                </h3>
-                <div className="setup-card" style={{ padding: '24px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', fontWeight: 500, color: '#1e293b' }}>
-                      <input 
-                        type="radio" 
-                        name="recorrenciaTipo" 
-                        value="pontual"
-                        checked={recorrenciaTipo === 'pontual'} 
-                        onChange={() => setRecorrenciaTipo('pontual')}
-                        style={{ width: '16px', height: '16px', accentColor: 'var(--caixa-blue, #005ca9)', cursor: 'pointer' }}
-                      />
-                      <span>Disparo único</span>
-                    </label>
-
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', fontWeight: 500, color: '#1e293b' }}>
-                      <input 
-                        type="radio" 
-                        name="recorrenciaTipo" 
-                        value="recorrente"
-                        checked={recorrenciaTipo === 'recorrente'} 
-                        onChange={() => setRecorrenciaTipo('recorrente')}
-                        style={{ width: '16px', height: '16px', accentColor: 'var(--caixa-blue, #005ca9)', cursor: 'pointer' }}
-                      />
-                      <span>Recorrente</span>
-                    </label>
-                  </div>
-
-                  {recorrenciaTipo === 'recorrente' && (
-                    <>
-                      <hr style={{ border: 'none', borderTop: '1px solid #f1f5f9', margin: '20px 0' }} />
-                      
-                      <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ fontSize: '14px', fontWeight: 700, color: '#1e293b', marginBottom: '4px' }}>
-                          Configuração da recorrência
-                        </div>
-                        <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>
-                          Configure a frequência e o período em que a campanha será enviada automaticamente.
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
-                              Frequência
-                            </label>
-                            <select 
-                              className="form-select"
-                              value={recorrenciaFrequencia}
-                              onChange={(e) => setRecorrenciaFrequencia(e.target.value)}
-                              style={{ width: '180px', padding: '8px 12px', fontSize: '13px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
-                            >
-                              <option value="diaria">Diária</option>
-                              <option value="semanal">Semanal</option>
-                              <option value="mensal">Mensal</option>
-                              <option value="anual">Anual</option>
-                            </select>
-                          </div>
-
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
-                              Repetir a cada
-                            </label>
-                            <select 
-                              className="form-select"
-                              value={recorrenciaIntervalo}
-                              onChange={(e) => setRecorrenciaIntervalo(Number(e.target.value))}
-                              style={{ width: '100px', padding: '8px 12px', fontSize: '13px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
-                            >
-                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(num => (
-                                <option key={num} value={num}>{num}</option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div style={{ fontSize: '12px', color: '#0284c7', marginTop: '14px' }}>
-                          A campanha será enviada a cada <strong>{recorrenciaIntervalo} {getUnitLabel(recorrenciaFrequencia, recorrenciaIntervalo)}</strong>.
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
+              <DispatchTypeSection
+                recorrenciaTipo={recorrenciaTipo}
+                onChangeTipo={setRecorrenciaTipo}
+                recorrenciaFrequencia={recorrenciaFrequencia}
+                onChangeFrequencia={setRecorrenciaFrequencia}
+                recorrenciaIntervalo={recorrenciaIntervalo}
+                onChangeIntervalo={setRecorrenciaIntervalo}
+                hasError={showStep1Errors && !recorrenciaTipo}
+                mode="disparo"
+              />
 
               {/* Secção 02: Quem vai receber */}
-              <div className="setup-section">
+              <div className="setup-section" id="field-quem-recebe">
                 <style>{`
                   @keyframes spin {
                     0% { transform: rotate(0deg); }
@@ -534,15 +467,15 @@ export default function CampaignDisparoPage() {
                             ? '2px dashed var(--caixa-blue)' 
                             : csvFileStatus === 'success'
                             ? '2px solid #22c55e'
-                            : csvFileStatus === 'error'
-                            ? '2px dashed #ef4444'
+                            : csvFileStatus === 'error' || (showStep1Errors && csvFileStatus !== 'success')
+                            ? '2px dashed #dc2626'
                             : '2px dashed #cbd5e1',
                           borderRadius: '8px',
                           background: dragActive 
                             ? '#f0f7ff' 
                             : csvFileStatus === 'success'
                             ? '#f0fdf4'
-                            : csvFileStatus === 'error'
+                            : csvFileStatus === 'error' || (showStep1Errors && csvFileStatus !== 'success')
                             ? '#fef2f2'
                             : '#f8fafc',
                           padding: '32px 24px',
@@ -711,6 +644,10 @@ export default function CampaignDisparoPage() {
                         )}
                       </div>
 
+                      {showStep1Errors && csvFileStatus !== 'success' && (
+                        <FieldError message="Importe um arquivo CSV válido para continuar" />
+                      )}
+
                       {/* Download Template & Instructions Row */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', padding: '14px 18px', borderRadius: '6px', border: '1px solid #e2e8f0', flexWrap: 'wrap', gap: '14px' }}>
                         <div style={{ fontSize: '13px', color: '#475569', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
@@ -777,8 +714,8 @@ export default function CampaignDisparoPage() {
                   <div className="form-row" style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
                     
                     {/* Peça Aprovada */}
-                    <div className="form-group" style={{ flex: 1 }}>
-                      <label className="form-label" style={{ fontWeight: 700 }}>Peça aprovada</label>
+                    <div className="form-group" style={{ flex: 1 }} id="field-peca-aprovada">
+                      <label className="form-label" style={{ fontWeight: 700, color: showStep1Errors && !selectedPeca ? '#dc2626' : undefined }}>Peça aprovada</label>
 
                       {/* Selected piece preview card — mirrors Canvas "Adicionar peça" pattern */}
                       {selectedPeca ? (
@@ -831,11 +768,11 @@ export default function CampaignDisparoPage() {
                       ) : (
                         <div style={
                           {
-                            border: '1.5px dashed #cbd5e1',
+                            border: showStep1Errors && !selectedPeca ? '1.5px dashed #dc2626' : '1.5px dashed #cbd5e1',
                             borderRadius: '8px',
                             padding: '20px',
                             textAlign: 'center',
-                            background: '#f8fafc',
+                            background: showStep1Errors && !selectedPeca ? '#fef2f2' : '#f8fafc',
                             marginBottom: '4px'
                           }
                         }>
@@ -867,6 +804,8 @@ export default function CampaignDisparoPage() {
                           </button>
                         </div>
                       )}
+
+                      {showStep1Errors && !selectedPeca && <FieldError message="Campo obrigatório" />}
 
                       <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: 6 }}>
                         Apenas peças homologadas e aprovadas estão disponíveis para disparo rápido
@@ -939,8 +878,8 @@ export default function CampaignDisparoPage() {
                         </label>
 
                         {momentoEnvio === 'agendado' && (
-                          <div style={{ animation: 'fadeIn 0.2s ease', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                            <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--builder-text-secondary)' }}>Data e Hora de Disparo</label>
+                          <div id="field-data-agendada" style={{ animation: 'fadeIn 0.2s ease', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <label style={{ fontSize: '11px', fontWeight: 600, color: showStep1Errors && !dataAgendada ? '#dc2626' : 'var(--builder-text-secondary)' }}>Data e Hora de Disparo</label>
                             <input
                               type="datetime-local"
                               value={dataAgendada}
@@ -949,12 +888,14 @@ export default function CampaignDisparoPage() {
                                 width: '100%',
                                 padding: '10px 12px',
                                 borderRadius: '6px',
-                                border: '1px solid var(--builder-border)',
+                                border: showStep1Errors && !dataAgendada ? '1.5px solid #dc2626' : '1px solid var(--builder-border)',
+                                background: showStep1Errors && !dataAgendada ? '#fef2f2' : '#ffffff',
                                 fontFamily: 'inherit',
                                 fontSize: '13px',
                                 outline: 'none'
                               }}
                             />
+                            {showStep1Errors && !dataAgendada && <FieldError message="Campo obrigatório" />}
                           </div>
                         )}
                       </div>
@@ -963,146 +904,11 @@ export default function CampaignDisparoPage() {
                 </div>
               </div>
 
-              {/* Secção 03: Compliance e Exclusões */}
-              <div className="setup-section" style={{ marginTop: '24px' }}>
-                <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--caixa-blue)', borderLeft: '4px solid var(--caixa-blue)', paddingLeft: 14, marginBottom: 16 }}>
-                  Exclusões obrigatórias
-                </h3>
-                <div className="setup-card" style={{ background: 'transparent', border: 'none', padding: 0, boxShadow: 'none' }}>
-                  <p style={{ fontSize: '13px', color: '#64748b', margin: '-8px 0 16px 0' }}>
-                    Listas de exclusão aplicadas automaticamente a todas as campanhas
-                  </p>
-                  
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 10px', marginBottom: 16 }}>
-                    {MANDATORY_EXCLUSIONS.map((item, idx) => (
-                      <div key={idx} style={{
-                        background: 'white',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '6px',
-                        padding: '6px 12px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)'
-                      }}>
-                        <Lock size={13} style={{ color: '#d97706', strokeWidth: 2.2, flexShrink: 0 }} />
-                        <span style={{ fontWeight: 600, fontSize: '13px', color: '#1e293b' }}>{item}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Banner de Aviso dentro de Exclusões */}
-                  <div style={{
-                    background: '#f0f9ff',
-                    border: '1px solid #bae6fd',
-                    borderRadius: '6px',
-                    padding: '12px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    marginBottom: 24
-                  }}>
-                    <Info size={20} style={{ color: '#0284c7', flexShrink: 0 }} />
-                    <div style={{ fontSize: '13px', color: '#0369a1', lineHeight: '1.4' }}>
-                      <strong style={{ fontWeight: 700 }}>Precisa atingir algum desses grupos?</strong> Se sua campanha tiver justificativa para isso, registre a solicitação no campo observações da etapa revisar fluxo. A solicitação será avaliada antes da aprovação.
-                    </div>
-                  </div>
-
-                  <div style={{ marginTop: 24 }}>
-                    <label className="form-label" style={{ fontWeight: 700, display: 'flex', gap: 6, alignItems: 'baseline', marginBottom: 4 }}>
-                      Lista de exclusão adicional <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: '12px' }}>Opcional</span>
-                    </label>
-                    <div style={{ display: 'flex', gap: 10 }}>
-                      <select
-                        className="form-select"
-                        style={{ flex: 1 }}
-                        value={tempExclusion}
-                        onChange={(e) => setTempExclusion(e.target.value)}
-                      >
-                        <option value="">Adicionar a lista de exclusão</option>
-                        {[
-                          'PPE - Pessoa Politicamente Exposta',
-                          'Cadastro Desatualizado',
-                          'Lei de Crédito Aposentado',
-                          'Restrição Absoluta (Base SIRIC)',
-                          'SIPES - Restrições SERASA/Boa Vista',
-                          'CONRES',
-                          'SIGA - Atraso > 30 dias',
-                          'Renegociação - SIICO 190 ou 191',
-                          'Fique em Dia/Quita Fácil',
-                          'Benefício INSS < 180 dias'
-                        ].map(excl => (
-                          <option key={excl} value={excl} disabled={selectedExclusions.includes(excl)}>
-                            {excl}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (tempExclusion && !selectedExclusions.includes(tempExclusion)) {
-                            setSelectedExclusions([...selectedExclusions, tempExclusion])
-                            setTempExclusion('')
-                          }
-                        }}
-                        disabled={!tempExclusion}
-                        style={{
-                          background: 'white',
-                          border: '1px solid var(--caixa-blue, #005ca9)',
-                          color: 'var(--caixa-blue, #005ca9)',
-                          padding: '0 20px',
-                          borderRadius: '4px',
-                          fontWeight: 600,
-                          fontSize: '13px',
-                          cursor: tempExclusion ? 'pointer' : 'not-allowed',
-                          opacity: tempExclusion ? 1 : 0.6,
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        Adicionar
-                      </button>
-                    </div>
-
-                    {selectedExclusions.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-                        {selectedExclusions.map(excl => (
-                          <span key={excl} style={{
-                            background: '#fef2f2',
-                            color: '#dc2626',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            border: '1px solid #fecaca'
-                          }}>
-                            {excl}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedExclusions(selectedExclusions.filter(e => e !== excl))}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#ef4444',
-                                cursor: 'pointer',
-                                padding: 0,
-                                fontSize: '12px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                fontWeight: 700
-                              }}
-                            >
-                              ✕
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <MandatoryExclusionsSection
+                selectedExclusions={selectedExclusions}
+                onChangeExclusions={setSelectedExclusions}
+                style={{ marginTop: '24px' }}
+              />
             </div>
           </div>
 
@@ -1124,15 +930,14 @@ export default function CampaignDisparoPage() {
             </button>
             <button
               className="btn"
-              disabled={!isStep1Valid}
-              onClick={() => setStep(2)}
+              onClick={handleAdvanceStep}
               style={{ 
-                background: !isStep1Valid ? '#cbd5e1' : 'var(--caixa-blue)', 
+                background: 'var(--caixa-blue)', 
                 color: 'white', 
                 border: 'none', 
                 fontWeight: 700, 
                 fontSize: 14,
-                cursor: !isStep1Valid ? 'not-allowed' : 'pointer'
+                cursor: 'pointer'
               }}
             >
               Próximo
@@ -1210,7 +1015,7 @@ export default function CampaignDisparoPage() {
                       <div style={{ gridColumn: 'span 2' }}>
                         <div style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}>Tipo de disparo</div>
                         <div style={{ fontSize: '14px', color: '#1e293b', fontWeight: 700, marginTop: '4px' }}>
-                          {recorrenciaTipo === 'recorrente' ? `Recorrente (a cada ${recorrenciaIntervalo} ${getUnitLabel(recorrenciaFrequencia, recorrenciaIntervalo)})` : 'Disparo único'}
+                          {recorrenciaTipo === 'recorrente' ? `Repetir periodicamente (a cada ${recorrenciaIntervalo} ${getUnitLabel(recorrenciaFrequencia, recorrenciaIntervalo)})` : 'Uma vez'}
                         </div>
                       </div>
                     </div>

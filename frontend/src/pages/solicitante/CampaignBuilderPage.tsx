@@ -44,6 +44,16 @@ import {
 import './CampaignBuilderPage.css'
 import JornadaExplicada, { mapBlocksToJornadaNodes } from '../../components/JornadaExplicada'
 import { GuidedTour, type TourStep } from '../../components/GuidedTour'
+import {
+  MANDATORY_EXCLUSIONS,
+  MANDATORY_EXCLUSION_SLUGS,
+  MultiSelectDropdown,
+  DispatchTypeSection,
+  MandatoryExclusionsSection,
+  FieldError,
+  getUnitLabel,
+  type SelectOption as Option,
+} from '../../components/CampaignFormParts'
 
 const TOUR_EVENTO_KEY = 'caixa_tour_evento_completed'
 const TOUR_OUTROS_KEY = 'caixa_tour_outros_completed'
@@ -111,23 +121,6 @@ const TOUR_OUTROS_STEPS: TourStep[] = [
 // ─── (SVG backward line overlay removed — replaced by inline card badges) ─────
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const MANDATORY_EXCLUSIONS = [
-  'Menores de 18 anos',
-  'CPF Diferente de Regular na RFB',
-  'Pessoas em situação de vulnerabilidade',
-  'Não perturbe CAIXA',
-  'Não perturbe',
-  'Segmento exclusivo e grupo familiar'
-]
-
-const getUnitLabel = (freq: string, intervalo: number) => {
-  if (freq === 'diaria') return intervalo === 1 ? 'dia' : 'dias'
-  if (freq === 'semanal') return intervalo === 1 ? 'semana' : 'semanas'
-  if (freq === 'mensal') return intervalo === 1 ? 'mês' : 'meses'
-  if (freq === 'anual') return intervalo === 1 ? 'ano' : 'anos'
-  return freq
-}
-
 interface BlockMeta {
   icon: React.ReactNode
   label: string
@@ -162,8 +155,8 @@ const BLOCK_META: Record<string, BlockMeta> = {
         <GitBranch size={13} color="#A65E00" />
       </div>
     ),
-    label: 'Verificar',
-    badge: 'Verificar',
+    label: 'Condição',
+    badge: 'Condição',
     color: '#A65E00'
   },
   end: {
@@ -211,11 +204,9 @@ const TEMPLATE_DECISAO = [
       question: 'Cliente possui cartão pré-aprovado?',
       yes: [
         { id: 'td3', type: 'send', config: { piece: { id: 'p3', name: 'Seu cartão pré-aprovado aguarda', channel: 'EMAIL', content: 'Temos um limite exclusivo para você. Acesse sua conta e desbloqueie seu cartão de crédito.' }, wait: { type: 'after', amount: '1', unit: 'dia' } } },
-        { id: 'td4', type: 'end', config: { reason: 'Conversão realizada' } }
       ],
       no: [
         { id: 'td5', type: 'send', config: { piece: { id: 'p2', name: 'Cadastre sua chave Pix', channel: 'SMS', content: 'Facilite suas transferências! Acesse o app e cadastre sua chave Pix agora mesmo.' }, wait: { type: 'after', amount: '1', unit: 'dia' } } },
-        { id: 'td6', type: 'end', config: { reason: 'Sem elegibilidade' } }
       ]
     }
   },
@@ -228,7 +219,6 @@ const TEMPLATE_RETORNO = [
       question: 'Cliente ativou o produto?',
       yes: [
         { id: 'tr3', type: 'send', config: { piece: { id: 'p1', name: 'Parabéns pela ativação!', channel: 'PUSH', content: 'Você ativou o produto com sucesso. Aproveite todas as vantagens.' }, wait: { type: 'immediate', amount: '1', unit: 'dia' } } },
-        { id: 'tr4', type: 'end', config: { reason: 'Conversão realizada' } }
       ],
       no: [
         { id: 'tr5', type: 'send', config: { piece: { id: 'p2', name: 'Lembrete de ativação', channel: 'SMS', content: 'Você ainda não ativou o produto. Acesse o app para ativar.' }, wait: { type: 'after', amount: '3', unit: 'dias' } } },
@@ -476,7 +466,8 @@ function SearchableRuleSelect({
   categories = RULE_CATEGORIES,
   recentItems = [],
   onAddRecent,
-  autoFocus = false
+  autoFocus = false,
+  onOpenChange
 }: {
   value: string
   onChange: (val: string) => void
@@ -485,11 +476,20 @@ function SearchableRuleSelect({
   recentItems?: string[]
   onAddRecent?: (item: string) => void
   autoFocus?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const [isOpen, setIsOpen] = useState(autoFocus && !value)
   const [searchQuery, setSearchQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    onOpenChange?.(isOpen)
+  }, [isOpen, onOpenChange])
+
+  useEffect(() => {
+    return () => onOpenChange?.(false)
+  }, [onOpenChange])
 
   useEffect(() => {
     if (autoFocus && !value && inputRef.current) {
@@ -740,260 +740,6 @@ function SearchableRuleSelect({
 }
 
 
-interface Option {
-  id: string
-  nome: string
-  [key: string]: any
-}
-
-interface MultiSelectProps {
-  label: string
-  subtitle?: string
-  placeholder: string
-  options: Option[]
-  selected: Option[]
-  onChange: (newSelected: Option[]) => void
-  disabled?: boolean
-  disabledMessage?: string
-}
-
-function MultiSelectDropdown({
-  label,
-  subtitle,
-  placeholder,
-  options,
-  selected,
-  onChange,
-  disabled = false,
-  disabledMessage
-}: MultiSelectProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-    }
-  }, [isOpen])
-
-  const allSelected = options.length > 0 && selected.length === options.length
-
-  const handleToggleAll = () => {
-    if (disabled) return
-    if (allSelected) {
-      onChange([])
-    } else {
-      onChange([...options])
-    }
-  }
-
-  const handleToggleOption = (option: Option) => {
-    if (disabled) return
-    const exists = selected.some(item => item.id === option.id)
-    if (exists) {
-      onChange(selected.filter(item => item.id !== option.id))
-    } else {
-      onChange([...selected, option])
-    }
-  }
-
-  const handleRemoveChip = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    onChange(selected.filter(item => item.id !== id))
-  }
-
-  return (
-    <div className="form-group" style={{ flex: 1, position: 'relative' }} ref={containerRef}>
-      <label className="form-label" style={{ fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.3px', color: '#1e293b', marginBottom: 6 }}>
-        {label}
-      </label>
-
-      {/* Select Box Container */}
-      <div
-        onClick={() => {
-          if (!disabled) setIsOpen(!isOpen)
-        }}
-        style={{
-          border: isOpen ? '1.5px solid var(--caixa-blue)' : '1px solid #cbd5e1',
-          borderRadius: 6,
-          minHeight: 44,
-          padding: '6px 36px 6px 10px',
-          background: disabled ? '#f8fafc' : '#ffffff',
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          position: 'relative',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 6,
-          alignItems: 'center',
-          boxShadow: isOpen ? '0 0 0 2px rgba(0, 92, 169, 0.12)' : 'none',
-          transition: 'border-color 0.15s, box-shadow 0.15s'
-        }}
-      >
-        {selected.length === 0 ? (
-          <span style={{ color: '#94a3b8', fontSize: 13, userSelect: 'none' }}>
-            {disabled && disabledMessage ? disabledMessage : placeholder}
-          </span>
-        ) : (
-          selected.map(item => (
-            <span
-              key={item.id}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '2px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--caixa-blue)',
-                background: '#ffffff',
-                color: 'var(--caixa-blue)',
-                fontSize: 12.5,
-                fontWeight: 500,
-                lineHeight: 1.3
-              }}
-            >
-              {item.nome}
-              <span
-                role="button"
-                onClick={(e) => handleRemoveChip(item.id, e)}
-                style={{
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--caixa-blue)',
-                  fontWeight: 700,
-                  fontSize: 12,
-                  marginLeft: 2,
-                  padding: '0 2px'
-                }}
-                title="Remover"
-              >
-                ✕
-              </span>
-            </span>
-          ))
-        )}
-
-        <ChevronDown
-          size={18}
-          style={{
-            position: 'absolute',
-            right: 12,
-            top: '50%',
-            transform: `translateY(-50%) ${isOpen ? 'rotate(180deg)' : ''}`,
-            color: '#64748b',
-            transition: 'transform 0.2s ease',
-            pointerEvents: 'none'
-          }}
-        />
-      </div>
-
-      {subtitle && (
-        <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: 4 }}>
-          {subtitle}
-        </div>
-      )}
-
-      {/* Dropdown Popover */}
-      {isOpen && !disabled && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 4px)',
-            left: 0,
-            right: 0,
-            zIndex: 100,
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            borderRadius: 6,
-            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)',
-            overflow: 'hidden'
-          }}
-        >
-          {/* Selecionar tudo */}
-          <div
-            onClick={handleToggleAll}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '10px 14px',
-              cursor: 'pointer',
-              fontSize: 13.5,
-              fontWeight: 500,
-              color: '#1e293b',
-              userSelect: 'none',
-              background: '#ffffff',
-              transition: 'background 0.1s'
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
-          >
-            <input
-              type="checkbox"
-              checked={allSelected}
-              readOnly
-              style={{ cursor: 'pointer', width: 16, height: 16, accentColor: 'var(--caixa-blue)', pointerEvents: 'none' }}
-            />
-            <span>Selecionar tudo</span>
-          </div>
-
-          <div style={{ height: 1, background: '#cbd5e1', margin: 0 }} />
-
-          {/* Options list */}
-          <div style={{ maxHeight: 200, overflowY: 'auto' }}>
-            {options.length === 0 ? (
-              <div style={{ padding: '12px 14px', fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }}>
-                Nenhuma opção disponível
-              </div>
-            ) : (
-              options.map(option => {
-                const isChecked = selected.some(item => item.id === option.id)
-                return (
-                  <div
-                    key={option.id}
-                    onClick={() => handleToggleOption(option)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: '9px 14px',
-                      cursor: 'pointer',
-                      fontSize: 13,
-                      color: '#334155',
-                      userSelect: 'none',
-                      background: isChecked ? '#f8fafc' : '#ffffff',
-                      transition: 'background 0.1s'
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = isChecked ? '#f8fafc' : '#ffffff')}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      readOnly
-                      style={{ cursor: 'pointer', width: 16, height: 16, accentColor: 'var(--caixa-blue)', pointerEvents: 'none' }}
-                    />
-                    <span>{option.nome}</span>
-                  </div>
-                )
-              })
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default function CampaignBuilderPage() {
   const navigate = useNavigate()
 
@@ -1013,7 +759,7 @@ export default function CampaignBuilderPage() {
   const [tempPublicoId, setTempPublicoId] = useState('')
   const [tempSegmentoId, setTempSegmentoId] = useState('')
   const [selectedExclusions, setSelectedExclusions] = useState<string[]>([])
-  const [tempExclusion, setTempExclusion] = useState('')
+  const [showStep1Errors, setShowStep1Errors] = useState(false)
 
   const handleAddPublico = () => {
     if (!tempPublicoId) return
@@ -1070,7 +816,23 @@ export default function CampaignBuilderPage() {
 
   function advanceToFlow() {
     if (step === 1) {
-      if (!campaignName || !selectedPublicos.length || !selectedSegmentos.length) return
+      const missingName = !campaignName.trim()
+      const missingTipo = !recorrenciaTipo
+      const missingPublico = selectedPublicos.length === 0
+      const missingSegmento = selectedSegmentos.length === 0
+      if (missingName || missingTipo || missingPublico || missingSegmento) {
+        setShowStep1Errors(true)
+        const firstTarget = missingName
+          ? 'field-campaign-name'
+          : missingTipo
+            ? 'field-tipo-disparo'
+            : missingPublico
+              ? 'field-publico-alvo'
+              : 'field-nicho'
+        document.getElementById(firstTarget)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        return
+      }
+      setShowStep1Errors(false)
       trackCampaignStudy(studyTask, 'dados_avancou')
       recordStudyMilestones()
     }
@@ -1081,6 +843,7 @@ export default function CampaignBuilderPage() {
   const [customEventId, setCustomEventId] = useState<string | null>(null)
   const [isTriggerDropdownOpen, setIsTriggerDropdownOpen] = useState(false)
   const [isCheckDropdownOpen, setIsCheckDropdownOpen] = useState(false)
+  const [isRuleDropdownOpen, setIsRuleDropdownOpen] = useState(false)
   const [checkSearchQuery, setCheckSearchQuery] = useState('')
   const [recentChecks, setRecentChecks] = useState<string[]>([])
   const [checkActiveIndex, setCheckActiveIndex] = useState(0)
@@ -1094,11 +857,15 @@ export default function CampaignBuilderPage() {
   const [insertTarget, setInsertTarget] = useState<{ index: number } | { blockId: string; branch: 'yes' | 'no'; index: number } | null>(null)
   // Connector config subview states
   const [connectorConfigOpen, setConnectorConfigOpen] = useState(false)
+  const [connectorMode, setConnectorMode] = useState<'backward' | 'forward'>('backward')
   const [connectorTargetId, setConnectorTargetId] = useState<string | null>(null)
   const [connectorTiming, setConnectorTiming] = useState<'immediate' | 'delay'>('immediate')
   const [connectorDelay, setConnectorDelay] = useState({ amount: '1', unit: 'dia' })
   const [connectorMaxRepetitions, setConnectorMaxRepetitions] = useState<string>('')
   const [connectorUnlimited, setConnectorUnlimited] = useState<boolean>(false)
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState<null | 'block' | 'connector'>(null)
+  const [confirmResetModal, setConfirmResetModal] = useState<null | { type: 'zero' } | { type: 'template'; key: 'simples' | 'decisao' | 'retorno'; name: string }>(null)
+  const [loadedTemplateName, setLoadedTemplateName] = useState<string | null>(null)
 
   // Guided Tour states
   const [activeTour, setActiveTour] = useState<'evento' | 'outros' | null>(null)
@@ -1111,6 +878,7 @@ export default function CampaignBuilderPage() {
   // Content is centered horizontally at x=2000. We init panOffset so that
   // content appears centered in the viewport.
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 })
+  const [hasContentBelow, setHasContentBelow] = useState(false)
   const isPanning = useRef(false)
   const [isPanningState, setIsPanningState] = useState(false)
   const lastPointer = useRef({ x: 0, y: 0 })
@@ -1136,6 +904,36 @@ export default function CampaignBuilderPage() {
       return () => clearTimeout(t)
     }
   }, [step, resetPanToCenter])
+
+  // Detect if there are blocks/branches below the visible canvas viewport
+  useEffect(() => {
+    if (step !== 2 || builderView !== 'canvas' || blocks.length === 0) {
+      setHasContentBelow(false)
+      return
+    }
+    const checkOverflow = () => {
+      const vp = viewportRef.current
+      if (!vp) return
+      const vpRect = vp.getBoundingClientRect()
+      const cards = vp.querySelectorAll('.block-card')
+      let maxBottom = 0
+      cards.forEach((card) => {
+        const r = card.getBoundingClientRect()
+        if (r.bottom > maxBottom) maxBottom = r.bottom
+      })
+      setHasContentBelow(maxBottom > vpRect.bottom + 20)
+    }
+    const t = setTimeout(checkOverflow, 60)
+    window.addEventListener('resize', checkOverflow)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('resize', checkOverflow)
+    }
+  }, [step, builderView, blocks, panOffset, zoom])
+
+  const scrollToContentBelow = useCallback(() => {
+    setPanOffset(prev => ({ ...prev, y: prev.y - 260 }))
+  }, [])
 
   const handleViewportPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('.canvas-block, .block-card, button, select, input')) return
@@ -1165,23 +963,7 @@ export default function CampaignBuilderPage() {
   const [pecaSearch, setPecaSearch] = useState('')
   const [activeTab, setActiveTab] = useState<'Todos' | 'PUSH' | 'SMS' | 'EMAIL' | 'WHATSAPP' | 'APP CAIXA'>('Todos')
 
-  // ESC key to close open modals — WCAG 2.1.2 e eMAG 2.2
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        if (pecasModalOpen) {
-          setPecasModalOpen(false)
-        } else if (insertTarget) {
-          setInsertTarget(null)
-          setConnectorConfigOpen(false)
-        } else if (selectedId) {
-          setSelectedId(null)
-        }
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [pecasModalOpen, insertTarget, selectedId])
+  // ESC key handler moved below requestCloseBlockModal / requestCloseConnectorModal
 
   // Load configurations
   useEffect(() => {
@@ -1404,7 +1186,7 @@ export default function CampaignBuilderPage() {
       trigger: { events: [], operator: 'E', extra: '' },
       wait: { amount: '1', unit: 'dias' },
       send: { piece: null, wait: { type: 'immediate', amount: '1', unit: 'dia' } },
-      check: { question: '', yes: [], no: [] },
+      check: { question: '', yes: [], no: [], wait: { type: 'immediate', amount: '1', unit: 'dia' } },
       end: { reason: '' },
       connector: { targetBlockId: null, direction: null, timing: 'immediate', delay: { amount: '1', unit: 'dia' }, maxRepetitions: null }
     }
@@ -1452,6 +1234,11 @@ export default function CampaignBuilderPage() {
     }
     setSelectedId(id)
     setInsertTarget(null)
+    if (type === 'send') {
+      setPecaSearch('')
+      setActiveTab('Todos')
+      setPecasModalOpen(true)
+    }
   }
 
   function confirmAddBlock(type: string) {
@@ -1556,7 +1343,66 @@ export default function CampaignBuilderPage() {
     }
     setSelectedId(null)
     setBackupBlockConfig(null)
+    setConfirmDiscardOpen(null)
   }
+
+  const hasUnsavedBlockChanges = useMemo(() => {
+    if (!selectedId || !selectedBlock || !backupBlockConfig) return false
+    return JSON.stringify(selectedBlock.config) !== JSON.stringify(backupBlockConfig)
+  }, [selectedId, selectedBlock, backupBlockConfig])
+
+  const requestCloseBlockModal = useCallback(() => {
+    if (hasUnsavedBlockChanges) {
+      setConfirmDiscardOpen('block')
+      return
+    }
+    handleCancelEdit()
+  }, [hasUnsavedBlockChanges])
+
+  const hasUnsavedConnectorChanges = useMemo(() => {
+    if (!connectorConfigOpen) return false
+    return Boolean(
+      connectorTargetId ||
+      connectorTiming !== 'immediate' ||
+      connectorMaxRepetitions !== '' ||
+      connectorUnlimited
+    )
+  }, [connectorConfigOpen, connectorTargetId, connectorTiming, connectorMaxRepetitions, connectorUnlimited])
+
+  const requestCloseConnectorModal = useCallback(() => {
+    if (hasUnsavedConnectorChanges) {
+      setConfirmDiscardOpen('connector')
+      return
+    }
+    setInsertTarget(null)
+    setConnectorConfigOpen(false)
+    setConnectorTargetId(null)
+  }, [hasUnsavedConnectorChanges])
+
+  // ESC key to close open modals — WCAG 2.1.2 e eMAG 2.2
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (confirmDiscardOpen) {
+          setConfirmDiscardOpen(null)
+        } else if (confirmResetModal) {
+          setConfirmResetModal(null)
+        } else if (pecasModalOpen) {
+          setPecasModalOpen(false)
+        } else if (connectorConfigOpen) {
+          requestCloseConnectorModal()
+        } else if (insertTarget) {
+          setInsertTarget(null)
+          setConnectorConfigOpen(false)
+          if (activeTour === 'outros') setActiveTour(null)
+        } else if (selectedId) {
+          requestCloseBlockModal()
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [confirmDiscardOpen, confirmResetModal, pecasModalOpen, connectorConfigOpen, insertTarget, selectedId, activeTour, requestCloseConnectorModal, requestCloseBlockModal])
 
   const handleConfirmEdit = () => {
     trackCampaignStudyBlock(studyTask, selectedBlock)
@@ -1572,6 +1418,7 @@ export default function CampaignBuilderPage() {
     }
     setSelectedId(null)
     setBackupBlockConfig(null)
+    setConfirmDiscardOpen(null)
   }
 
   function deleteBlock(id: string) {
@@ -1763,7 +1610,7 @@ export default function CampaignBuilderPage() {
   function sumDays(list: any[]): number {
     let d = 0
     for (const b of list) {
-      if (b.type === 'send' && b.config.wait) {
+      if ((b.type === 'send' || b.type === 'check') && b.config.wait) {
         const w = b.config.wait
         if (w.type === 'after' || w.type === 'before') {
           const a = parseInt(w.amount) || 0
@@ -1837,6 +1684,13 @@ export default function CampaignBuilderPage() {
       : source === TEMPLATE_DECISAO ? 'modelo_decisao' : 'modelo_simples')
     const flow = JSON.parse(JSON.stringify(source))
     setBlocks(ensureEndBlock(flow.filter((b: any) => b.type !== 'end')))
+    setLoadedTemplateName(
+      source === TEMPLATE_RETORNO
+        ? 'Fluxo com retorno'
+        : source === TEMPLATE_DECISAO
+          ? 'Fluxo com decisão'
+          : 'Fluxo simples'
+    )
     setSelectedId(null)
     setInsertTarget(null)
     setBuilderView('canvas')
@@ -1876,12 +1730,7 @@ export default function CampaignBuilderPage() {
       publicoAlvo: selectedPublicos,
       segmento: selectedSegmentos,
       exclusoes: [
-        'menores_18',
-        'cpf_irregular_rfb',
-        'vulnerabilidade',
-        'nao_perturbe_caixa',
-        'nao_perturbe',
-        'segmento_exclusivo_familiar',
+        ...MANDATORY_EXCLUSION_SLUGS,
         ...selectedExclusions
       ],
       fluxo: {
@@ -2062,8 +1911,11 @@ export default function CampaignBuilderPage() {
   }
 
   function renderBlockWaitHeader(b: any) {
-    if (b.type !== 'send') return null
+    if (b.type !== 'send' && b.type !== 'check') return null
     const w = b.config.wait || { type: 'immediate' }
+    if (b.type === 'check' && w.type === 'immediate' && (!w.anchor || w.anchor === 'previous')) {
+      return null
+    }
 
     let suffix = ''
     if (w.anchor === 'start') {
@@ -2102,7 +1954,7 @@ export default function CampaignBuilderPage() {
     } else if (w.type === 'date') {
       if (w.date) {
         const [year, month, day] = w.date.split('-')
-        text = `${day}/${month}/${year}`
+        text = `${day}/${month}/${year}${w.time ? ` às ${w.time}` : ''}`
       } else {
         text = 'Agendado'
       }
@@ -2228,7 +2080,7 @@ export default function CampaignBuilderPage() {
     function buildBlockCard(block: any, stepNum: number | undefined, isEnd: boolean) {
       // Backward connectors that point to this block
       const incomingReturns = returnsToMap[block.id] ?? [];
-      const isAutoEnd = block.id === 'end_auto' || block.id.startsWith('end_auto_');
+      const isAutoEnd = block.type === 'end' || block.id === 'end_auto' || block.id.startsWith('end_auto_');
       return (
       <div id={`canvas-block-${block.id}`} className={`canvas-block${block.type === 'connector' && block.config?.direction === 'backward' ? ' connector-backward' : ''}`} style={{ position: 'relative' }} key={block.id}>
         <div
@@ -2530,17 +2382,16 @@ export default function CampaignBuilderPage() {
                 <button
                   type="button"
                   className="btn"
-                  disabled={!campaignName || selectedPublicos.length === 0 || selectedSegmentos.length === 0}
                   onClick={advanceToFlow}
                   style={{
-                    background: (!campaignName || selectedPublicos.length === 0 || selectedSegmentos.length === 0) ? '#cbd5e1' : 'var(--caixa-orange)',
+                    background: 'var(--caixa-orange)',
                     color: 'white',
                     border: 'none',
                     fontWeight: 700,
                     fontSize: 14,
                     padding: '8px 24px',
                     borderRadius: 4,
-                    cursor: (!campaignName || selectedPublicos.length === 0 || selectedSegmentos.length === 0) ? 'not-allowed' : 'pointer',
+                    cursor: 'pointer',
                     boxShadow: 'none',
                     height: 38,
                     display: 'inline-flex',
@@ -2736,10 +2587,10 @@ export default function CampaignBuilderPage() {
               fontWeight: step === 2 ? 700 : 500,
               color: step === 2 ? 'var(--caixa-blue)' : '#64748b',
               borderBottom: step === 2 ? '2.5px solid var(--caixa-blue)' : '2.5px solid transparent',
-              cursor: (campaignName && selectedPublicos.length > 0 && selectedSegmentos.length > 0) ? 'pointer' : 'not-allowed',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              opacity: (campaignName && selectedPublicos.length > 0 && selectedSegmentos.length > 0) ? 1 : 0.6,
+              opacity: (campaignName.trim() && selectedPublicos.length > 0 && selectedSegmentos.length > 0) ? 1 : 0.75,
               transition: 'all 0.15s ease',
             }}
           >
@@ -2779,19 +2630,23 @@ export default function CampaignBuilderPage() {
                 Detalhes da campanha
               </h3>
               <div className="setup-card">
-                <div className="form-row">
+                <div className="form-row" id="field-campaign-name">
                   <div className="form-group full">
-                    <label className="form-label" style={{ fontWeight: 700 }}>Nome da campanha</label>
+                    <label className="form-label" style={{ fontWeight: 700, color: showStep1Errors && !campaignName.trim() ? '#dc2626' : undefined }}>Nome da campanha</label>
                     <input
                       type="text"
                       className="form-input"
                       maxLength={45}
                       value={campaignName}
                       onChange={(e) => setCampaignName(e.target.value)}
-                      placeholder="Ex: CAIXA Conta Poupança Premiada 2026"
+                      placeholder="Ex: Boas-vindas a novos clientes"
+                      style={showStep1Errors && !campaignName.trim() ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
                     />
-                    <div style={{ textAlign: 'right', fontSize: '11px', color: '#94a3b8', marginTop: 4 }}>
-                      {campaignName.length}/45
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 2 }}>
+                      <div>{showStep1Errors && !campaignName.trim() && <FieldError message="Campo obrigatório" />}</div>
+                      <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: 4 }}>
+                        {campaignName.length}/45
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2817,93 +2672,16 @@ export default function CampaignBuilderPage() {
               </div>
             </div>
 
-            {/* Secção: Tipo de disparo */}
-            <div className="setup-section">
-              <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--caixa-blue)', borderLeft: '4px solid var(--caixa-blue)', paddingLeft: 14, marginBottom: 16 }}>
-                Tipo de disparo
-              </h3>
-              <div className="setup-card" style={{ padding: '24px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '32px' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', fontWeight: 500, color: '#1e293b' }}>
-                    <input 
-                      type="radio" 
-                      name="recorrenciaTipo" 
-                      value="pontual"
-                      checked={recorrenciaTipo === 'pontual'} 
-                      onChange={() => setRecorrenciaTipo('pontual')}
-                      style={{ width: '16px', height: '16px', accentColor: 'var(--caixa-blue, #005ca9)', cursor: 'pointer' }}
-                    />
-                    <span>Disparo único</span>
-                  </label>
-
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', fontWeight: 500, color: '#1e293b' }}>
-                    <input 
-                      type="radio" 
-                      name="recorrenciaTipo" 
-                      value="recorrente"
-                      checked={recorrenciaTipo === 'recorrente'} 
-                      onChange={() => setRecorrenciaTipo('recorrente')}
-                      style={{ width: '16px', height: '16px', accentColor: 'var(--caixa-blue, #005ca9)', cursor: 'pointer' }}
-                    />
-                    <span>Recorrente</span>
-                  </label>
-                </div>
-
-                {recorrenciaTipo === 'recorrente' && (
-                  <>
-                    <hr style={{ border: 'none', borderTop: '1px solid #f1f5f9', margin: '20px 0' }} />
-                    
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <div style={{ fontSize: '14px', fontWeight: 700, color: '#1e293b', marginBottom: '4px' }}>
-                        Configuração da recorrência
-                      </div>
-                      <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>
-                        Configure a frequência e o período em que a campanha será enviada automaticamente.
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          <label style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
-                            Frequência
-                          </label>
-                          <select 
-                            className="form-select"
-                            value={recorrenciaFrequencia}
-                            onChange={(e) => setRecorrenciaFrequencia(e.target.value)}
-                            style={{ width: '180px', padding: '8px 12px', fontSize: '13px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
-                          >
-                            <option value="diaria">Diária</option>
-                            <option value="semanal">Semanal</option>
-                            <option value="mensal">Mensal</option>
-                            <option value="anual">Anual</option>
-                          </select>
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          <label style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
-                            Repetir a cada
-                          </label>
-                          <select 
-                            className="form-select"
-                            value={recorrenciaIntervalo}
-                            onChange={(e) => setRecorrenciaIntervalo(Number(e.target.value))}
-                            style={{ width: '100px', padding: '8px 12px', fontSize: '13px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
-                          >
-                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(num => (
-                              <option key={num} value={num}>{num}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div style={{ fontSize: '12px', color: '#0284c7', marginTop: '14px' }}>
-                        A campanha será enviada a cada <strong>{recorrenciaIntervalo} {getUnitLabel(recorrenciaFrequencia, recorrenciaIntervalo)}</strong>.
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
+            <DispatchTypeSection
+              recorrenciaTipo={recorrenciaTipo}
+              onChangeTipo={setRecorrenciaTipo}
+              recorrenciaFrequencia={recorrenciaFrequencia}
+              onChangeFrequencia={setRecorrenciaFrequencia}
+              recorrenciaIntervalo={recorrenciaIntervalo}
+              onChangeIntervalo={setRecorrenciaIntervalo}
+              hasError={showStep1Errors && !recorrenciaTipo}
+              mode="jornada"
+            />
 
             {/* Secção 02: Quem vai receber */}
             <div className="setup-section">
@@ -2913,177 +2691,47 @@ export default function CampaignBuilderPage() {
               <div className="setup-card">
                 <div className="form-row" style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
                   {/* Público Alvo */}
-                  <MultiSelectDropdown
-                    label="PÚBLICO ALVO"
-                    subtitle="Defina o público alvo desta campanha"
-                    placeholder="Selecione o público que receberá a campanha"
-                    options={publicos}
-                    selected={selectedPublicos}
-                    onChange={(newPublicos) => {
-                      setSelectedPublicos(newPublicos)
-                      setSelectedSegmentos(prev => prev.filter(s => newPublicos.some(p => p.id === s.publicoAlvoId)))
-                    }}
-                  />
+                  <div id="field-publico-alvo" style={{ flex: 1, display: 'flex' }}>
+                    <MultiSelectDropdown
+                      label="PÚBLICO ALVO"
+                      subtitle="Defina o público alvo desta campanha"
+                      placeholder="Selecione o público que receberá a campanha"
+                      options={publicos}
+                      selected={selectedPublicos}
+                      hasError={showStep1Errors && selectedPublicos.length === 0}
+                      errorMessage="Campo obrigatório"
+                      onChange={(newPublicos) => {
+                        setSelectedPublicos(newPublicos)
+                        setSelectedSegmentos(prev => prev.filter(s => newPublicos.some(p => p.id === s.publicoAlvoId)))
+                      }}
+                    />
+                  </div>
 
                   {/* Nicho */}
-                  <MultiSelectDropdown
-                    label="NICHO"
-                    subtitle="Defina o nicho desta campanha"
-                    placeholder="Selecione o nicho"
-                    disabledMessage="Selecione primeiro o público alvo"
-                    options={filteredSegmentos}
-                    selected={selectedSegmentos}
-                    disabled={selectedPublicos.length === 0}
-                    onChange={(newSegmentos) => {
-                      setSelectedSegmentos(newSegmentos)
-                    }}
-                  />
+                  <div id="field-nicho" style={{ flex: 1, display: 'flex' }}>
+                    <MultiSelectDropdown
+                      label="NICHO"
+                      subtitle="Defina o nicho desta campanha"
+                      placeholder="Selecione o nicho"
+                      disabledMessage="Selecione primeiro o público alvo"
+                      options={filteredSegmentos}
+                      selected={selectedSegmentos}
+                      disabled={selectedPublicos.length === 0}
+                      hasError={showStep1Errors && selectedSegmentos.length === 0}
+                      errorMessage="Campo obrigatório"
+                      onChange={(newSegmentos) => {
+                        setSelectedSegmentos(newSegmentos)
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Secção 03: Compliance e Exclusões */}
-            <div className="setup-section">
-              <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--caixa-blue)', borderLeft: '4px solid var(--caixa-blue)', paddingLeft: 14, marginBottom: 16 }}>
-                Exclusões obrigatórias
-              </h3>
-              <div className="setup-card" style={{ background: 'transparent', border: 'none', padding: 0, boxShadow: 'none' }}>
-                <p style={{ fontSize: '13px', color: '#64748b', margin: '-8px 0 16px 0' }}>
-                  Listas de exclusão aplicadas automaticamente a todas as campanhas
-                </p>
-                
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 10px', marginBottom: 16 }}>
-                  {MANDATORY_EXCLUSIONS.map((item, idx) => (
-                    <div key={idx} style={{
-                      background: 'white',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '6px',
-                      padding: '6px 12px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)'
-                    }}>
-                      <Lock size={13} style={{ color: '#d97706', strokeWidth: 2.2, flexShrink: 0 }} />
-                      <span style={{ fontWeight: 600, fontSize: '13px', color: '#1e293b' }}>{item}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Banner de Aviso dentro de Exclusões */}
-                <div style={{
-                  background: '#f0f9ff',
-                  border: '1px solid #bae6fd',
-                  borderRadius: '6px',
-                  padding: '12px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  marginBottom: 24
-                }}>
-                  <Info size={20} style={{ color: '#0284c7', flexShrink: 0 }} />
-                  <div style={{ fontSize: '13px', color: '#0369a1', lineHeight: '1.4' }}>
-                    <strong style={{ fontWeight: 700 }}>Precisa atingir algum desses grupos?</strong> Se sua campanha tiver justificativa para isso, registre a solicitação no campo observações da etapa revisar fluxo. A solicitação será avaliada antes da aprovação.
-                  </div>
-                </div>
-
-                <div style={{ marginTop: 24 }}>
-                  <label className="form-label" style={{ fontWeight: 700, display: 'flex', gap: 6, alignItems: 'baseline', marginBottom: 4 }}>
-                    Lista de exclusão adicional <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: '12px' }}>Opcional</span>
-                  </label>
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <select
-                      className="form-select"
-                      style={{ flex: 1 }}
-                      value={tempExclusion}
-                      onChange={(e) => setTempExclusion(e.target.value)}
-                    >
-                      <option value="">Adicionar a lista de exclusão</option>
-                      {[
-                        'PPE - Pessoa Politicamente Exposta',
-                        'Cadastro Desatualizado',
-                        'Lei de Crédito Aposentado',
-                        'Restrição Absoluta (Base SIRIC)',
-                        'SIPES - Restrições SERASA/Boa Vista',
-                        'CONRES',
-                        'SIGA - Atraso > 30 dias',
-                        'Renegociação - SIICO 190 ou 191',
-                        'Fique em Dia/Quita Fácil',
-                        'Benefício INSS < 180 dias',
-                        'Excluir Consig - Atraso > 30 dias e extrato da convenente com erro ou não paga'
-                      ].map(excl => (
-                        <option key={excl} value={excl} disabled={selectedExclusions.includes(excl)}>
-                          {excl}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (tempExclusion && !selectedExclusions.includes(tempExclusion)) {
-                          setSelectedExclusions([...selectedExclusions, tempExclusion])
-                          setTempExclusion('')
-                        }
-                      }}
-                      disabled={!tempExclusion}
-                      style={{
-                        background: 'white',
-                        border: '1px solid var(--caixa-blue, #005ca9)',
-                        color: 'var(--caixa-blue, #005ca9)',
-                        padding: '0 20px',
-                        borderRadius: '4px',
-                        fontWeight: 600,
-                        fontSize: '13px',
-                        cursor: tempExclusion ? 'pointer' : 'not-allowed',
-                        opacity: tempExclusion ? 1 : 0.6,
-                        whiteSpace: 'nowrap'
-                      }}
-                    >
-                      Adicionar
-                    </button>
-                  </div>
-
-                  {/* Render selected exclusions as tags/badges */}
-                  {selectedExclusions.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-                      {selectedExclusions.map(excl => (
-                        <span key={excl} style={{
-                          background: '#fef2f2',
-                          color: '#dc2626',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          padding: '6px 12px',
-                          borderRadius: '6px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          border: '1px solid #fecaca'
-                        }}>
-                          {excl}
-                          <button
-                            type="button"
-                            onClick={() => setSelectedExclusions(selectedExclusions.filter(e => e !== excl))}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              color: '#ef4444',
-                              cursor: 'pointer',
-                              padding: 0,
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              display: 'flex',
-                              alignItems: 'center'
-                            }}
-                          >
-                            ✕
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <MandatoryExclusionsSection
+              selectedExclusions={selectedExclusions}
+              onChangeExclusions={setSelectedExclusions}
+            />
           </div>
         </div>
         
@@ -3145,12 +2793,10 @@ export default function CampaignBuilderPage() {
             <span style={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>Modelos prontos</span>
             <span
               style={{
-                fontSize: 13, color: 'var(--caixa-blue)', marginLeft: 12,
-                cursor: 'pointer', textDecoration: 'underline', fontWeight: 500
+                fontSize: 13, color: '#64748b', marginLeft: 12, fontWeight: 400
               }}
-              title="Veja como cada modelo funciona"
             >
-              Aprenda com exemplos prontos
+              Escolha um modelo pronto e personalize cada etapa no construtor
             </span>
           </div>
 
@@ -3350,26 +2996,33 @@ export default function CampaignBuilderPage() {
                 <span className="canvas-stat-pill"><strong>{stats.duration}d</strong> duração</span>
               </div>
               <div className="canvas-toolbar-right">
-                {/* Template dropdown */}
+                {/* Modelos dropdown */}
                 <div className="template-dropdown-wrapper">
                   <button
                     className="canvas-btn-text"
                     onClick={() => setTemplateDropdownOpen(o => !o)}
                   >
-                    📋 Templates ▾
+                    📋 Modelos ▾
                   </button>
                   {templateDropdownOpen && (
                     <div className="template-dropdown">
                       <div className="template-dropdown-title">Carregar modelo de jornada</div>
                       {[
-                        { key: 'simples', icon: '📨', name: 'Fluxo simples', desc: 'Uma comunicação única e direta' },
-                        { key: 'decisao', icon: '🔀', name: 'Fluxo com decisão', desc: 'Caminhos diferentes conforme uma condição' },
-                        { key: 'retorno', icon: '🔄', name: 'Fluxo com retorno', desc: 'Permite retornar para uma etapa anterior' },
+                        { key: 'simples' as const, icon: '📨', name: 'Fluxo simples', desc: 'Uma comunicação única e direta' },
+                        { key: 'decisao' as const, icon: '🔀', name: 'Fluxo com decisão', desc: 'Caminhos diferentes conforme uma condição' },
+                        { key: 'retorno' as const, icon: '🔄', name: 'Fluxo com retorno', desc: 'Permite retornar para uma etapa anterior' },
                       ].map(tpl => (
                         <button
                           key={tpl.key}
                           className="template-dropdown-item"
-                          onClick={() => { loadTemplate(tpl.key as any); setTemplateDropdownOpen(false) }}
+                          onClick={() => {
+                            setTemplateDropdownOpen(false)
+                            if (blocks.length > 0) {
+                              setConfirmResetModal({ type: 'template', key: tpl.key, name: tpl.name })
+                            } else {
+                              loadTemplate(tpl.key)
+                            }
+                          }}
                         >
                           <span className="tpl-d-icon">{tpl.icon}</span>
                           <div>
@@ -3382,7 +3035,23 @@ export default function CampaignBuilderPage() {
                   )}
                 </div>
                 <div className="toolbar-divider" />
-                <button className="canvas-btn-text" onClick={() => { setBlocks([]); setSelectedId(null); setInsertTarget(null); setBuilderView('select'); setTimeout(resetPanToCenter, 30) }}>Limpar</button>
+                <button
+                  className="canvas-btn-text"
+                  onClick={() => {
+                    if (blocks.length > 0) {
+                      setConfirmResetModal({ type: 'zero' })
+                    } else {
+                      setBlocks([])
+                      setLoadedTemplateName(null)
+                      setSelectedId(null)
+                      setInsertTarget(null)
+                      setBuilderView('select')
+                      setTimeout(resetPanToCenter, 30)
+                    }
+                  }}
+                >
+                  Começar do zero
+                </button>
                 <div className="toolbar-divider" />
                 <button
                   className="canvas-btn-text"
@@ -3394,6 +3063,45 @@ export default function CampaignBuilderPage() {
                 </button>
               </div>
             </div>
+
+            {loadedTemplateName && blocks.length > 0 && (
+              <div
+                style={{
+                  background: '#eff6ff',
+                  borderBottom: '1px solid #bfdbfe',
+                  padding: '8px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  fontSize: 12.5,
+                  color: '#1e40af',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Info size={15} style={{ flexShrink: 0 }} />
+                  <span>
+                    <strong>Modelo "{loadedTemplateName}" carregado:</strong> este fluxo é totalmente editável. Clique em qualquer card para alterar ou use <strong>+</strong> para adicionar etapas.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLoadedTemplateName(null)}
+                  aria-label="Ocultar aviso de modelo editável"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#1e40af',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '2px 6px',
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
             <div
               className="canvas-viewport"
@@ -3469,6 +3177,39 @@ export default function CampaignBuilderPage() {
                   renderBlockTree(getSequentialTimelineFor(blocks[0].id, blocks))
                 )}
               </div>
+
+              {hasContentBelow && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    scrollToContentBelow()
+                  }}
+                  style={{
+                    position: 'absolute',
+                    bottom: 18,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 30,
+                    background: 'var(--caixa-blue)',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: 999,
+                    padding: '9px 18px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    cursor: 'pointer',
+                    boxShadow: '0 6px 18px rgba(0, 92, 169, 0.35)',
+                    animation: 'fadeIn 0.2s ease',
+                  }}
+                >
+                  <span>↓</span>
+                  <span>Há mais conteúdo abaixo — clique para visualizar</span>
+                </button>
+              )}
             </div>
           </main>
 
@@ -3477,11 +3218,10 @@ export default function CampaignBuilderPage() {
             <div
               className="modal-overlay"
               style={{ animation: 'fadeIn 0.2s ease' }}
-              onClick={() => { setInsertTarget(null); setConnectorConfigOpen(false); if (activeTour === 'outros') setActiveTour(null); }}
             >
               <div
                 className="modal-container"
-                style={{ maxWidth: 450 }}
+                style={{ maxWidth: 460 }}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={connectorConfigOpen ? 'modal-conectar-etapa-title' : 'modal-proximos-passos-title'}
@@ -3490,7 +3230,7 @@ export default function CampaignBuilderPage() {
                 {!connectorConfigOpen ? (
                   <React.Fragment>
                     <div className="modal-header">
-                      <div id="modal-proximos-passos-title" className="modal-title">Próximos passos</div>
+                      <div id="modal-proximos-passos-title" className="modal-title">Adicionar novos passos</div>
                       <button className="modal-close" onClick={() => { setInsertTarget(null); setConnectorConfigOpen(false); if (activeTour === 'outros') setActiveTour(null); }} aria-label="Fechar janela de próximos passos">✕</button>
                     </div>
                     <div className="modal-body" style={{ padding: 24 }}>
@@ -3500,6 +3240,7 @@ export default function CampaignBuilderPage() {
                       <div className="step-picker-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                         {[
                           {
+                            key: 'send',
                             type: 'send' as const,
                             tourId: 'step-picker-send',
                             icon: (
@@ -3518,11 +3259,11 @@ export default function CampaignBuilderPage() {
                                 <Send size={18} color="#4F213F" />
                               </div>
                             ),
-                            label: 'Enviar peça de comunicação',
-                            desc: 'Dispare mensagens via SMS, Push, WhatsApp, E-mail ou App CAIXA',
-                            channels: ['SMS', 'Push', 'WhatsApp', 'E-mail', 'App CAIXA']
+                            label: 'Peça',
+                            desc: 'Escolha o conteúdo ou mensagem que será enviada ao cliente (ex.: SMS, E-mail, Push, WhatsApp ou App CAIXA)',
                           },
                           {
+                            key: 'check',
                             type: 'check' as const,
                             tourId: 'step-picker-check',
                             icon: (
@@ -3541,11 +3282,13 @@ export default function CampaignBuilderPage() {
                                 <GitBranch size={18} color="#A65E00" />
                               </div>
                             ),
-                            label: 'Verificar',
-                            desc: 'Crie caminhos de "sim" e "não" na jornada'
+                            label: 'Condição',
+                            desc: 'Crie regras para decidir qual caminho a jornada deve seguir'
                           },
                           {
+                            key: 'connector-backward',
                             type: 'connector' as const,
+                            direction: 'backward' as const,
                             tourId: 'step-picker-connector',
                             icon: (
                               <div style={{
@@ -3563,17 +3306,42 @@ export default function CampaignBuilderPage() {
                                 <RotateCcw size={18} color="#4f46e5" />
                               </div>
                             ),
-                            label: 'Voltar para uma etapa',
-                            desc: 'Retorne a uma etapa anterior para repetir uma verificação ou ação no fluxo'
+                            label: 'Voltar para uma etapa anterior',
+                            desc: 'Retorne a uma etapa anterior para repetir uma verificação ou ação'
+                          },
+                          {
+                            key: 'connector-forward',
+                            type: 'connector' as const,
+                            direction: 'forward' as const,
+                            tourId: 'step-picker-connector-forward',
+                            icon: (
+                              <div style={{
+                                background: '#F0F9FF',
+                                border: '1px solid #bae6fd',
+                                width: 38,
+                                height: 38,
+                                borderRadius: '10px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                boxShadow: '0 2px 6px rgba(2, 132, 199, 0.08)',
+                                flexShrink: 0
+                              }}>
+                                <Link2 size={18} color="#0284c7" />
+                              </div>
+                            ),
+                            label: 'Avançar para uma etapa existente',
+                            desc: 'Direcione o fluxo para outra etapa já criada na campanha'
                           }
                         ].map(item => (
                           <button
-                            key={item.type}
+                            key={item.key}
                             data-tour={item.tourId}
                             className="step-picker-item"
                             onClick={() => {
                               if (activeTour === 'outros') setActiveTour(null);
                               if (item.type === 'connector') {
+                                setConnectorMode(item.direction || 'backward')
                                 setConnectorConfigOpen(true)
                                 setConnectorTargetId(null)
                                 setConnectorTiming('immediate')
@@ -3589,13 +3357,6 @@ export default function CampaignBuilderPage() {
                             <div className="step-picker-info">
                               <div className="step-picker-name">{item.label}</div>
                               <div className="step-picker-desc">{item.desc}</div>
-                              {'channels' in item && item.channels && (
-                                <div className="step-picker-channels">
-                                  {item.channels.map(ch => (
-                                    <span key={ch} className="step-channel-tag">{ch}</span>
-                                  ))}
-                                </div>
-                              )}
                             </div>
                             <ChevronRight size={18} className="step-picker-arrow" />
                           </button>
@@ -3663,10 +3424,14 @@ export default function CampaignBuilderPage() {
                     insertPointStepNum = blockNumbersMap[(insertTarget as any).blockId] || 0
                   }
 
-                  const selTarget = availableSteps.find(s => s.id === connectorTargetId)
-                  const cDirection: 'forward' | 'backward' | null = selTarget
-                    ? (selTarget.stepNum <= insertPointStepNum ? 'backward' : 'forward')
-                    : null
+                  const filteredAvailableSteps = availableSteps.filter(s =>
+                    connectorMode === 'backward'
+                      ? s.stepNum <= insertPointStepNum
+                      : s.stepNum > insertPointStepNum
+                  )
+
+                  const selTarget = filteredAvailableSteps.find(s => s.id === connectorTargetId)
+                  const cDirection: 'forward' | 'backward' | null = selTarget ? connectorMode : null
 
                   const handleConfirmConnector = () => {
                     if (!connectorTargetId || !cDirection) return
@@ -3714,28 +3479,38 @@ export default function CampaignBuilderPage() {
                     <React.Fragment>
                       <div className="modal-header">
                         <div id="modal-conectar-etapa-title" className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <div style={{ background: '#EEF2FF', width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <RotateCcw size={15} color="#4f46e5" />
+                          <div style={{ background: connectorMode === 'backward' ? '#EEF2FF' : '#F0F9FF', width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            {connectorMode === 'backward' ? <RotateCcw size={15} color="#4f46e5" /> : <Link2 size={15} color="#0284c7" />}
                           </div>
-                          Voltar para uma etapa
+                          {connectorMode === 'backward' ? 'Voltar para uma etapa anterior' : 'Avançar para uma etapa existente'}
                         </div>
-                        <button className="modal-close" onClick={() => { setInsertTarget(null); setConnectorConfigOpen(false) }} aria-label="Fechar janela de conexão de etapa">✕</button>
+                        <button className="modal-close" onClick={requestCloseConnectorModal} aria-label="Fechar janela de conexão de etapa">✕</button>
                       </div>
                       <div className="modal-body" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
-                        {availableSteps.length === 0 ? (
+                        {filteredAvailableSteps.length === 0 ? (
                           <div style={{ textAlign: 'center', padding: '24px 16px', color: 'var(--builder-muted)', fontSize: 14 }}>
                             <div style={{ fontSize: 32, marginBottom: 8 }}>📭</div>
-                            <div>Você ainda não criou nenhuma etapa</div>
-                            <div style={{ fontSize: 12, marginTop: 4 }}>Adicione etapas ao fluxo antes de conectá-las.</div>
+                            <div>
+                              {connectorMode === 'backward'
+                                ? 'Nenhuma etapa anterior disponível'
+                                : 'Nenhuma etapa posterior disponível'}
+                            </div>
+                            <div style={{ fontSize: 12, marginTop: 4 }}>
+                              {connectorMode === 'backward'
+                                ? 'Adicione etapas antes deste ponto para poder retornar a elas.'
+                                : 'Crie outras etapas mais adiante no fluxo para poder avançar diretamente até elas.'}
+                            </div>
                           </div>
                         ) : (
                           <React.Fragment>
                             <div>
                               <label style={{ fontWeight: 600, fontSize: 13, color: '#1e293b', marginBottom: 4, display: 'block' }}>
-                                Para qual etapa deseja retornar?
+                                {connectorMode === 'backward' ? 'Para qual etapa deseja retornar?' : 'Para qual etapa deseja avançar?'}
                               </label>
                               <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
-                                Escolha a etapa anterior do fluxo para onde a campanha deve voltar.
+                                {connectorMode === 'backward'
+                                  ? 'Escolha a etapa anterior do fluxo para onde a campanha deve voltar.'
+                                  : 'Escolha uma etapa posterior já criada no fluxo.'}
                               </div>
                               <select
                                 value={connectorTargetId || ''}
@@ -3747,9 +3522,9 @@ export default function CampaignBuilderPage() {
                                 }}
                               >
                                 <option value="">Escolha a etapa de destino...</option>
-                                {availableSteps.map(s => (
+                                {filteredAvailableSteps.map(s => (
                                   <option key={s.id} value={s.id}>
-                                    {s.stepNum}. {s.label}
+                                    Etapa {s.stepNum} • {s.label}
                                   </option>
                                 ))}
                               </select>
@@ -3877,37 +3652,32 @@ export default function CampaignBuilderPage() {
                             )}
                           </React.Fragment>
                         )}
-
-                        {availableSteps.length > 0 && (
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
-                            <button
-                              className="btn"
-                              style={{
-                                padding: '8px 20px', borderRadius: 6, fontWeight: 600,
-                                border: '1.5px solid #1351b4', background: '#fff', color: '#1351b4',
-                                cursor: 'pointer', fontSize: 14
-                              }}
-                              onClick={() => { setConnectorConfigOpen(false); setConnectorTargetId(null) }}
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              className="btn"
-                              disabled={!connectorTargetId || !cDirection || (cDirection === 'backward' && !connectorUnlimited && (!connectorMaxRepetitions || parseInt(connectorMaxRepetitions) < 1))}
-                              style={{
-                                padding: '8px 20px', borderRadius: 6, fontWeight: 600,
-                                border: 'none', cursor: connectorTargetId && cDirection ? 'pointer' : 'not-allowed',
-                                fontSize: 14,
-                                background: connectorTargetId && cDirection ? '#1351b4' : '#94a3b8',
-                                color: '#fff', opacity: connectorTargetId && cDirection ? 1 : 0.7
-                              }}
-                              onClick={handleConfirmConnector}
-                            >
-                              Confirmar
-                            </button>
-                          </div>
-                        )}
                       </div>
+                      {filteredAvailableSteps.length > 0 && (
+                        <div className="modal-footer">
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            onClick={() => { setConnectorConfigOpen(false); setConnectorTargetId(null) }}
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={!connectorTargetId || !cDirection || (cDirection === 'backward' && !connectorUnlimited && (!connectorMaxRepetitions || parseInt(connectorMaxRepetitions) < 1))}
+                            style={{
+                              border: 'none',
+                              cursor: connectorTargetId && cDirection ? 'pointer' : 'not-allowed',
+                              background: connectorTargetId && cDirection ? 'var(--caixa-orange)' : '#cbd5e1',
+                              color: '#fff',
+                            }}
+                            onClick={handleConfirmConnector}
+                          >
+                            Confirmar
+                          </button>
+                        </div>
+                      )}
                     </React.Fragment>
                   )
                 })()}
@@ -3916,11 +3686,326 @@ export default function CampaignBuilderPage() {
           )}
 
           {/* Block Configuration Modals */}
-          {selectedId && selectedBlock && (
+          {selectedId && selectedBlock && selectedBlock.type !== 'end' && (() => {
+            const isTriggerValid = Boolean(selectedBlock.config?.events?.[0]?.trim())
+            const isSendValid = Boolean(selectedBlock.config?.piece)
+            const isCheckValid = Boolean(selectedBlock.config?.question?.trim())
+            const isConnectorValid = Boolean(selectedBlock.config?.targetBlockId)
+
+            const isConfirmDisabled =
+              (selectedBlock.type === 'trigger' && !isTriggerValid) ||
+              (selectedBlock.type === 'send' && !isSendValid) ||
+              (selectedBlock.type === 'check' && !isCheckValid) ||
+              (selectedBlock.type === 'connector' && !isConnectorValid)
+
+            const renderExtraEligibility = (opts: {
+              enabled: boolean
+              disabledHint: string
+              conditions: string[]
+              operator: string
+              onOperatorChange: (op: 'E' | 'OU') => void
+              onUpdate: (idx: number, val: string) => void
+              onDelete: (idx: number) => void
+              onAdd: () => void
+            }) => (
+              <div className="detail-field" style={{ marginTop: 4 }}>
+                {(opts.enabled || opts.conditions.length > 0) && (
+                  <div data-tour="operator-toggle" style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {(['E', 'OU'] as const).map(op => {
+                        const isActive = op === 'E' ? opts.operator !== 'OU' : opts.operator === 'OU'
+                        const tooltipText =
+                          op === 'E'
+                            ? 'O evento precisa atender a todas as regras.'
+                            : 'O evento precisa atender a pelo menos uma das regras.'
+                        return (
+                          <div key={op} className="operator-tooltip-wrapper">
+                            <button
+                              type="button"
+                              aria-label={`${op}: ${tooltipText}`}
+                              onClick={() => opts.onOperatorChange(op)}
+                              style={{
+                                padding: '4px 12px',
+                                fontSize: 13,
+                                fontWeight: 700,
+                                borderRadius: 4,
+                                border: `1.5px solid ${isActive ? 'var(--caixa-blue)' : '#d1d9e0'}`,
+                                background: isActive ? 'var(--caixa-blue-bg)' : '#ffffff',
+                                color: isActive ? 'var(--caixa-blue)' : '#4a5568',
+                                cursor: 'pointer',
+                                transition: 'all 0.15s',
+                              }}
+                            >
+                              {op}
+                            </button>
+                            <div className="operator-tooltip" role="tooltip">
+                              {tooltipText}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {opts.conditions.map((cond: string, idx: number) => (
+                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, position: 'relative' }}>
+                    <SearchableRuleSelect
+                      value={cond}
+                      onChange={(val) => opts.onUpdate(idx, val)}
+                      placeholder="Busque uma regra ou crie uma"
+                      categories={RULE_CATEGORIES}
+                      recentItems={recentTriggers}
+                      onAddRecent={(item) => {
+                        setRecentTriggers(prev => [item, ...prev.filter(x => x !== item)].slice(0, 5))
+                      }}
+                      autoFocus={idx === opts.conditions.length - 1 && !cond}
+                      onOpenChange={setIsRuleDropdownOpen}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => opts.onDelete(idx)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: '#718096',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '6px',
+                        borderRadius: '4px',
+                        transition: 'all 0.15s',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.color = '#dc2626'
+                        e.currentTarget.style.background = '#fee2e2'
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.color = '#718096'
+                        e.currentTarget.style.background = 'none'
+                      }}
+                      title="Excluir regra"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                  <button
+                    type="button"
+                    data-tour="add-rule-btn"
+                    disabled={!opts.enabled}
+                    onClick={opts.onAdd}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '6px 12px',
+                      borderRadius: 6,
+                      border: `1.5px solid ${opts.enabled ? '#d1d9e0' : '#e2e8f0'}`,
+                      background: opts.enabled ? '#ffffff' : '#f8fafc',
+                      color: opts.enabled ? '#1a1a2e' : '#94a3b8',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: opts.enabled ? 'pointer' : 'not-allowed',
+                      marginTop: 2,
+                      boxShadow: opts.enabled ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
+                      transition: 'all 0.15s',
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!opts.enabled) return
+                      e.currentTarget.style.borderColor = 'var(--caixa-blue)'
+                      e.currentTarget.style.background = '#f8fafc'
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!opts.enabled) return
+                      e.currentTarget.style.borderColor = '#d1d9e0'
+                      e.currentTarget.style.background = '#ffffff'
+                    }}
+                  >
+                    <Plus size={14} /> Combinar regra adicional
+                  </button>
+                  {!opts.enabled && (
+                    <span style={{ fontSize: 11.5, color: '#64748b' }}>{opts.disabledHint}</span>
+                  )}
+                </div>
+              </div>
+            )
+
+            const renderWhenToExecute = (opts: {
+              title: string
+              radioName: string
+              includeBefore: boolean
+              waitCfg: any
+              onChangeWait: (nextWait: any) => void
+              dateDesc: string
+            }) => (
+              <div className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
+                <label className="detail-label" style={{ fontWeight: 700, color: '#1e293b', marginBottom: 10, display: 'block' }}>
+                  {opts.title}
+                </label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
+                    <input
+                      type="radio"
+                      name={opts.radioName}
+                      checked={opts.waitCfg.type === 'immediate'}
+                      onChange={() => opts.onChangeWait({ ...opts.waitCfg, type: 'immediate' })}
+                      style={{ marginTop: 3 }}
+                    />
+                    <div>
+                      <div style={{ fontWeight: 600 }}>Imediatamente</div>
+                      <div style={{ fontSize: 11.5, color: '#64748b' }}>Assim que o cliente concluir a etapa anterior.</div>
+                    </div>
+                  </label>
+
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
+                    <input
+                      type="radio"
+                      name={opts.radioName}
+                      checked={opts.waitCfg.type === 'after'}
+                      onChange={() => opts.onChangeWait({ ...opts.waitCfg, type: 'after' })}
+                      style={{ marginTop: 3 }}
+                    />
+                    <div>
+                      <div style={{ fontWeight: 600 }}>Após um período</div>
+                      <div style={{ fontSize: 11.5, color: '#64748b' }}>Espera um tempo depois da etapa escolhida acima.</div>
+                    </div>
+                  </label>
+
+                  {opts.waitCfg.type === 'after' && (
+                    <div className="detail-row" style={{ display: 'flex', gap: 8, paddingLeft: 24 }}>
+                      <input
+                        type="number"
+                        className="detail-input"
+                        min="1"
+                        style={{ width: 80, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
+                        value={opts.waitCfg.amount || '1'}
+                        onChange={(e) => opts.onChangeWait({ ...opts.waitCfg, amount: e.target.value })}
+                      />
+                      <select
+                        className="detail-select"
+                        style={{ flex: 1, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
+                        value={opts.waitCfg.unit || 'dia'}
+                        onChange={(e) => opts.onChangeWait({ ...opts.waitCfg, unit: e.target.value })}
+                      >
+                        <option value="minuto">minuto(s)</option>
+                        <option value="hora">hora(s)</option>
+                        <option value="dia">dia(s)</option>
+                      </select>
+                    </div>
+                  )}
+
+                  {opts.includeBefore && (
+                    <>
+                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
+                        <input
+                          type="radio"
+                          name={opts.radioName}
+                          checked={opts.waitCfg.type === 'before'}
+                          onChange={() => opts.onChangeWait({ ...opts.waitCfg, type: 'before' })}
+                          style={{ marginTop: 3 }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 600 }}>Antes de um período</div>
+                          <div style={{ fontSize: 11.5, color: '#64748b' }}>Envia antes de uma data de referência do cliente, como um vencimento.</div>
+                        </div>
+                      </label>
+
+                      {opts.waitCfg.type === 'before' && (
+                        <div className="detail-row" style={{ display: 'flex', gap: 8, paddingLeft: 24 }}>
+                          <input
+                            type="number"
+                            className="detail-input"
+                            min="1"
+                            style={{ width: 80, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
+                            value={opts.waitCfg.amount || '1'}
+                            onChange={(e) => opts.onChangeWait({ ...opts.waitCfg, amount: e.target.value })}
+                          />
+                          <select
+                            className="detail-select"
+                            style={{ flex: 1, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
+                            value={opts.waitCfg.unit || 'dia'}
+                            onChange={(e) => opts.onChangeWait({ ...opts.waitCfg, unit: e.target.value })}
+                          >
+                            <option value="minuto">minuto(s)</option>
+                            <option value="hora">hora(s)</option>
+                            <option value="dia">dia(s)</option>
+                          </select>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
+                    <input
+                      type="radio"
+                      name={opts.radioName}
+                      checked={opts.waitCfg.type === 'date'}
+                      onChange={() => opts.onChangeWait({ ...opts.waitCfg, type: 'date' })}
+                      style={{ marginTop: 3 }}
+                    />
+                    <div>
+                      <div style={{ fontWeight: 600 }}>Data programada (calendário)</div>
+                      <div style={{ fontSize: 11.5, color: '#64748b' }}>{opts.dateDesc}</div>
+                    </div>
+                  </label>
+
+                  {opts.waitCfg.type === 'date' && (
+                    <div style={{ paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div className="detail-row" style={{ display: 'flex', gap: 8 }}>
+                        <div style={{ flex: 1 }}>
+                          <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>Data</label>
+                          <input
+                            type="date"
+                            className="detail-input"
+                            style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)', fontFamily: 'inherit' }}
+                            value={opts.waitCfg.date || ''}
+                            onChange={(e) => opts.onChangeWait({ ...opts.waitCfg, date: e.target.value })}
+                          />
+                        </div>
+                        <div style={{ width: 130 }}>
+                          <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>Horário (opcional)</label>
+                          <input
+                            type="time"
+                            className="detail-input"
+                            style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)', fontFamily: 'inherit' }}
+                            value={opts.waitCfg.time || ''}
+                            onChange={(e) => opts.onChangeWait({ ...opts.waitCfg, time: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          background: '#fffbeb',
+                          border: '1px solid #fde68a',
+                          borderRadius: 6,
+                          padding: '8px 10px',
+                          fontSize: 11.5,
+                          color: '#78350f',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <AlertTriangle size={14} style={{ color: '#d97706', flexShrink: 0, marginTop: 1 }} />
+                        <span>
+                          Não é possível garantir o disparo exatamente no horário informado. Tentaremos enviar no período próximo à hora escolhida (manhã, tarde ou noite).
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+
+            return (
             <div
               className="modal-overlay"
               style={{ animation: 'fadeIn 0.2s ease' }}
-              onClick={handleCancelEdit}
             >
               <div
                 className="modal-container"
@@ -3934,13 +4019,20 @@ export default function CampaignBuilderPage() {
                   <div id="modal-configurar-etapa-title" className="modal-title">
                     {selectedBlock.type === 'trigger' && 'Configurar evento'}
                     {selectedBlock.type === 'send' && 'Configurar peça'}
-                    {selectedBlock.type === 'check' && 'Configurar verificação'}
-                    {selectedBlock.type === 'end' && 'Configurar encerramento'}
-                    {selectedBlock.type === 'connector' && (selectedBlock.config?.direction === 'backward' ? 'Configurar retorno' : 'Configurar conexão')}
+                    {selectedBlock.type === 'check' && 'Configurar condição'}
+                    {selectedBlock.type === 'connector' && (selectedBlock.config?.direction === 'backward' ? 'Configurar retorno' : 'Configurar avanço de etapa')}
                   </div>
-                  <button className="modal-close" onClick={handleCancelEdit} aria-label="Fechar configuração de etapa">✕</button>
+                  <button className="modal-close" onClick={requestCloseBlockModal} aria-label="Fechar configuração de etapa">✕</button>
                 </div>
-                <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div
+                  className="modal-body"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 16,
+                    overflow: (isTriggerDropdownOpen || isCheckDropdownOpen || isRuleDropdownOpen) ? 'visible' : 'auto',
+                  }}
+                >
                   
                   {/* TRIGGER BLOCK CONFIG */}
                   {selectedBlock.type === 'trigger' && (() => {
@@ -3971,6 +4063,7 @@ export default function CampaignBuilderPage() {
                     }
 
                     const handleAddCondition = () => {
+                      if (!isTriggerValid) return
                       const updated = [...conditions, '']
                       updateBlockConfig(selectedBlock.id, {
                         conditions: updated,
@@ -3981,11 +4074,14 @@ export default function CampaignBuilderPage() {
                     return (
                       <>
                         <div data-tour="event-trigger-block" style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
-                          <div style={{ background: '#E4F7F4', color: '#216E62', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ background: '#E4F7F4', color: '#216E62', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                             <Zap size={18} color="#216E62" fill="#216E62" />
                           </div>
-                          <div>
-                            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--caixa-blue)' }}>Evento</div>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--caixa-blue)' }}>Evento</span>
+                              <span className="required-badge">Obrigatório</span>
+                            </div>
                             <div style={{ fontSize: 12, color: 'var(--builder-muted)' }}>A campanha começa quando:</div>
                           </div>
                         </div>
@@ -4055,7 +4151,7 @@ export default function CampaignBuilderPage() {
                                     type="text"
                                     data-tour="event-search-input"
                                     className="detail-input"
-                                    placeholder="Busque um evento ou crie um"
+                                    placeholder="Selecione ou crie um evento"
                                     value={isTriggerDropdownOpen ? triggerSearchQuery : currentEvent}
                                     onFocus={() => {
                                       setIsTriggerDropdownOpen(true);
@@ -4233,159 +4329,16 @@ export default function CampaignBuilderPage() {
                           })()}
                         </div>
 
-                        {/* Elegibilidade Extra */}
-                        <div className="detail-field" style={{ marginTop: 8 }}>
-                          <label className="detail-label" style={{ marginBottom: 8, display: 'block', fontWeight: 700 }}>CONDIÇÕES DE ELEGIBILIDADE EXTRA</label>
-                          <div data-tour="operator-toggle" style={{ marginBottom: 12 }}>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', marginBottom: 6 }}>
-                              COMBINAR REGRAS COM:
-                            </div>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button
-                                type="button"
-                                onClick={() => handleOperatorChange('E')}
-                                style={{
-                                  padding: '4px 12px',
-                                  fontSize: 13,
-                                  fontWeight: 700,
-                                  borderRadius: 4,
-                                  border: `1.5px solid ${selectedBlock.config.operator !== 'OU' ? 'var(--caixa-blue)' : '#d1d9e0'}`,
-                                  background: selectedBlock.config.operator !== 'OU' ? 'var(--caixa-blue-bg)' : '#ffffff',
-                                  color: selectedBlock.config.operator !== 'OU' ? 'var(--caixa-blue)' : '#4a5568',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s'
-                                }}
-                              >
-                                E
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOperatorChange('OU')}
-                                style={{
-                                  padding: '4px 12px',
-                                  fontSize: 13,
-                                  fontWeight: 700,
-                                  borderRadius: 4,
-                                  border: `1.5px solid ${selectedBlock.config.operator === 'OU' ? 'var(--caixa-blue)' : '#d1d9e0'}`,
-                                  background: selectedBlock.config.operator === 'OU' ? 'var(--caixa-blue-bg)' : '#ffffff',
-                                  color: selectedBlock.config.operator === 'OU' ? 'var(--caixa-blue)' : '#4a5568',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s'
-                                }}
-                              >
-                                OU
-                              </button>
-                            </div>
-                          </div>
-
-                          {conditions.map((cond: string, idx: number) => (
-                            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, position: 'relative' }}>
-                              <SearchableRuleSelect
-                                value={cond}
-                                onChange={(val) => handleUpdateCondition(idx, val)}
-                                placeholder="Busque um evento ou crie um"
-                                categories={RULE_CATEGORIES}
-                                recentItems={recentTriggers}
-                                onAddRecent={(item) => {
-                                  setRecentTriggers(prev => {
-                                    const updated = [item, ...prev.filter(x => x !== item)];
-                                    return updated.slice(0, 5);
-                                  });
-                                }}
-                                autoFocus={idx === conditions.length - 1 && !cond}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteCondition(idx)}
-                                style={{
-                                  background: 'none',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  color: '#718096',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  padding: '6px',
-                                  borderRadius: '4px',
-                                  transition: 'all 0.15s'
-                                }}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.color = '#dc2626';
-                                  e.currentTarget.style.background = '#fee2e2';
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.color = '#718096';
-                                  e.currentTarget.style.background = 'none';
-                                }}
-                                title="Excluir regra"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          ))}
-
-                          <button
-                            type="button"
-                            data-tour="add-rule-btn"
-                            onClick={handleAddCondition}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              padding: '6px 12px',
-                              borderRadius: 6,
-                              border: '1.5px solid #d1d9e0',
-                              background: '#ffffff',
-                              color: '#1a1a2e',
-                              fontSize: 12,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              marginTop: 6,
-                              boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                              transition: 'all 0.15s'
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.borderColor = 'var(--caixa-blue)';
-                              e.currentTarget.style.background = '#f8fafc';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.borderColor = '#d1d9e0';
-                              e.currentTarget.style.background = '#ffffff';
-                            }}
-                          >
-                            <Plus size={14} /> Adicionar regra
-                          </button>
-                        </div>
-
-                        <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, borderTop: '1px solid var(--builder-border-light)', paddingTop: 16 }}>
-                          <button
-                            type="button"
-                            data-tour="modal-how-it-works"
-                            onClick={() => {
-                              setActiveTour('evento');
-                              setTourStep(0);
-                            }}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              color: 'var(--caixa-blue)',
-                              fontSize: 13,
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              padding: '6px 8px',
-                              borderRadius: 6
-                            }}
-                          >
-                            <HelpCircle size={15} /> Como funciona?
-                          </button>
-                          <div style={{ display: 'flex', gap: 12 }}>
-                            <button className="btn btn-ghost" onClick={handleCancelEdit}>Cancelar</button>
-                            <button className="btn btn-primary" onClick={handleConfirmEdit} style={{ background: 'var(--caixa-orange)', color: 'white' }}>Confirmar</button>
-                          </div>
-                        </div>
+                        {renderExtraEligibility({
+                          enabled: isTriggerValid,
+                          disabledHint: 'Escolha o evento para liberar regras adicionais',
+                          conditions,
+                          operator: selectedBlock.config.operator || 'E',
+                          onOperatorChange: handleOperatorChange,
+                          onUpdate: handleUpdateCondition,
+                          onDelete: handleDeleteCondition,
+                          onAdd: handleAddCondition,
+                        })}
                       </>
                     )
                   })()}
@@ -4394,262 +4347,176 @@ export default function CampaignBuilderPage() {
                   {selectedBlock.type === 'send' && (
                     <>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
-                        <div style={{ background: '#F8EAF3', color: '#4F213F', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ background: '#F8EAF3', color: '#4F213F', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           <Send size={18} color="#4F213F" />
                         </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--caixa-blue)' }}>Peça</div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--caixa-blue)' }}>Peça de comunicação</span>
+                            <span className="required-badge">Obrigatório</span>
+                          </div>
                           <div style={{ fontSize: 12, color: 'var(--builder-muted)' }}>Escolha o conteúdo, mensagem ou comunicação que será enviada ao cliente.</div>
                         </div>
                       </div>
 
                       <div className="detail-field">
                         {selectedBlock.config.piece ? (
-                          <div style={{ padding: 12, border: '1px solid var(--builder-border)', borderRadius: 6, marginBottom: 8, background: '#f8fafc' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                              <span style={{ fontWeight: 700, fontSize: 13 }}>{selectedBlock.config.piece.name}</span>
-                              <span className={`peca-channel ${selectedBlock.config.piece.channel.toLowerCase()}`} style={{ fontSize: 9 }}>
+                          <div style={{ padding: 12, border: '1px solid var(--builder-border)', borderRadius: 6, background: '#f8fafc' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                              <span style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>{selectedBlock.config.piece.name}</span>
+                              <span className={`peca-channel ${selectedBlock.config.piece.channel.toLowerCase()}`} style={{ fontSize: 9.5 }}>
                                 {selectedBlock.config.piece.channel}
                               </span>
                             </div>
-                            <p style={{ fontSize: 11, color: 'var(--builder-muted)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                            <p style={{ fontSize: 12, color: 'var(--builder-muted)', margin: '0 0 10px 0', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                               {selectedBlock.config.piece.content}
                             </p>
+                            <button
+                              type="button"
+                              onClick={() => setPecasModalOpen(true)}
+                              style={{
+                                background: '#ffffff',
+                                border: '1px solid var(--caixa-blue)',
+                                color: 'var(--caixa-blue)',
+                                borderRadius: 6,
+                                padding: '6px 12px',
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                              }}
+                            >
+                              Alterar peça
+                            </button>
                           </div>
                         ) : (
-                          <div style={{ padding: 16, border: '1px dashed var(--builder-border)', borderRadius: 6, textAlign: 'center', color: 'var(--builder-muted)', fontSize: 12, marginBottom: 8 }}>
-                            Nenhuma peça selecionada para este passo de envio.
+                          <div style={{ padding: 20, border: '1.5px dashed var(--builder-border)', borderRadius: 8, textAlign: 'center', background: '#f8fafc' }}>
+                            <div style={{ fontSize: 13, color: '#475569', marginBottom: 14 }}>
+                              Escolha o conteúdo, mensagem ou comunicação que será enviada ao cliente.
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              style={{ width: '100%', fontSize: 14, background: 'var(--caixa-blue)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: 'none', padding: '11px 16px', fontWeight: 700 }}
+                              onClick={() => {
+                                setPecaSearch('')
+                                setActiveTab('Todos')
+                                setPecasModalOpen(true)
+                              }}
+                            >
+                              Selecionar peça <ChevronRight size={16} />
+                            </button>
                           </div>
                         )}
-                        <button
-                          className="btn btn-primary"
-                          style={{ width: '100%', fontSize: 14, background: 'var(--caixa-blue)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', border: 'none', padding: '10px' }}
-                          onClick={() => setPecasModalOpen(true)}
-                        >
-                          {selectedBlock.config.piece ? 'Trocar Peça' : <><Plus size={16} /> Adicionar peça</>}
-                        </button>
                       </div>
 
-                      {/* Timing Anchor Selector */}
-                      <div className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
-                        <label className="detail-label" style={{ fontWeight: 700, color: '#1e293b', marginBottom: 8, display: 'block' }}>
-                          Enviar depois de qual etapa?
-                        </label>
-                        {(() => {
-                          const waitCfg = selectedBlock.config.wait || { type: 'immediate', amount: '1', unit: 'dia', anchor: 'previous' };
-                          const anchor = waitCfg.anchor || 'previous';
+                      {selectedBlock.config.piece && (
+                        <>
+                          {/* Timing Anchor Selector */}
+                          <div className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
+                            <label className="detail-label" style={{ fontWeight: 700, color: '#1e293b', marginBottom: 8, display: 'block' }}>
+                              Enviar depois de qual etapa?
+                            </label>
+                            {(() => {
+                              const waitCfg = selectedBlock.config.wait || { type: 'immediate', amount: '1', unit: 'dia', anchor: 'previous' };
+                              const anchor = waitCfg.anchor || 'previous';
 
-                          const getCandidateBlocks = () => {
-                            const candidates: any[] = [];
-                            const traverse = (list: any[]) => {
-                              list.forEach(b => {
-                                if (b.id !== selectedBlock.id && b.type !== 'end' && b.id !== 'end_auto') {
-                                  candidates.push(b);
-                                }
-                                if (b.type === 'check') {
-                                  if (b.config.yes) traverse(b.config.yes);
-                                  if (b.config.no) traverse(b.config.no);
-                                }
-                              });
-                            };
-                            traverse(blocks);
-                            return candidates;
-                          };
+                              const getCandidateBlocks = () => {
+                                const candidates: any[] = [];
+                                const traverse = (list: any[]) => {
+                                  list.forEach(b => {
+                                    if (b.id !== selectedBlock.id && b.type !== 'end' && b.id !== 'end_auto') {
+                                      candidates.push(b);
+                                    }
+                                    if (b.type === 'check') {
+                                      if (b.config.yes) traverse(b.config.yes);
+                                      if (b.config.no) traverse(b.config.no);
+                                    }
+                                  });
+                                };
+                                traverse(blocks);
+                                return candidates;
+                              };
 
-                          const candidates = getCandidateBlocks();
+                              const candidates = getCandidateBlocks();
 
-                          return (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                              <select
-                                className="detail-select"
-                                style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--builder-border)', background: '#ffffff', fontSize: 13, fontWeight: 500, color: '#334155' }}
-                                value={anchor}
-                                onChange={(e) => {
-                                  const newAnchor = e.target.value;
-                                  const updatedCfg = { ...waitCfg, anchor: newAnchor };
-                                  if (newAnchor === 'step' && candidates.length > 0) {
-                                    updatedCfg.anchorBlockId = candidates[0].id;
-                                  } else {
-                                    delete updatedCfg.anchorBlockId;
-                                  }
-                                  updateBlockConfig(selectedBlock.id, 'wait', updatedCfg);
-                                }}
-                              >
-                                <option value="previous">Etapa anterior</option>
-                                <option value="start">Início da jornada</option>
-                                <option value="step">Escolher etapa...</option>
-                              </select>
-
-                              {anchor === 'step' && (
-                                <div style={{ marginTop: 4 }}>
-                                  <label className="detail-label" style={{ fontSize: 11, color: '#64748b', marginBottom: 4, display: 'block' }}>Selecionar etapa de referência:</label>
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                                   <select
                                     className="detail-select"
-                                    style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)', fontSize: 12 }}
-                                    value={waitCfg.anchorBlockId || ''}
+                                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--builder-border)', background: '#ffffff', fontSize: 13, fontWeight: 500, color: '#334155' }}
+                                    value={anchor}
                                     onChange={(e) => {
-                                      updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, anchorBlockId: e.target.value });
+                                      const newAnchor = e.target.value;
+                                      const updatedCfg = { ...waitCfg, anchor: newAnchor };
+                                      if (newAnchor === 'step' && candidates.length > 0) {
+                                        updatedCfg.anchorBlockId = candidates[0].id;
+                                      } else {
+                                        delete updatedCfg.anchorBlockId;
+                                      }
+                                      updateBlockConfig(selectedBlock.id, 'wait', updatedCfg);
                                     }}
                                   >
-                                    {candidates.map(c => {
-                                      const stepNum = blockNumbersMap[c.id];
-                                      const prefix = stepNum ? `Etapa ${stepNum} • ` : '';
-                                      let label = '';
-                                      if (c.type === 'trigger') {
-                                        label = `${prefix}🚀 Início da jornada (Gatilho)`;
-                                      } else if (c.type === 'send') {
-                                        label = `${prefix}📨 Enviar ${c.config.piece?.channel || 'SMS'}: ${c.config.piece?.name || 'Ação de Envio'}`;
-                                      } else if (c.type === 'check') {
-                                        label = `${prefix}🔀 Verificar: ${c.config.question || 'Verificação'}`;
-                                      } else if (c.type === 'wait') {
-                                        label = `${prefix}⏱️ Aguardar: ${c.config.amount} ${c.config.unit}`;
-                                      } else {
-                                        label = `${prefix}${c.type} - ${c.id}`;
-                                      }
-                                      return (
-                                        <option key={c.id} value={c.id}>
-                                          {label}
-                                        </option>
-                                      );
-                                    })}
-                                    {candidates.length === 0 && (
-                                      <option value="">Nenhuma outra etapa encontrada</option>
-                                    )}
+                                    <option value="previous">Etapa anterior</option>
+                                    <option value="start">Início da jornada</option>
+                                    <option value="step">Escolher etapa...</option>
                                   </select>
+
+                                  {anchor === 'step' && (
+                                    <div style={{ marginTop: 4 }}>
+                                      <label className="detail-label" style={{ fontSize: 11, color: '#64748b', marginBottom: 4, display: 'block' }}>Selecionar etapa de referência:</label>
+                                      <select
+                                        className="detail-select"
+                                        style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)', fontSize: 12 }}
+                                        value={waitCfg.anchorBlockId || ''}
+                                        onChange={(e) => {
+                                          updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, anchorBlockId: e.target.value });
+                                        }}
+                                      >
+                                        {candidates.map(c => {
+                                          const stepNum = blockNumbersMap[c.id];
+                                          const prefix = stepNum ? `Etapa ${stepNum} • ` : '';
+                                          let label = '';
+                                          if (c.type === 'trigger') {
+                                            label = `${prefix}🚀 Início da jornada (Gatilho)`;
+                                          } else if (c.type === 'send') {
+                                            label = `${prefix}📨 Enviar ${c.config.piece?.channel || 'SMS'}: ${c.config.piece?.name || 'Ação de Envio'}`;
+                                          } else if (c.type === 'check') {
+                                            label = `${prefix}🔀 Condição: ${c.config.question || 'Condição'}`;
+                                          } else if (c.type === 'wait') {
+                                            label = `${prefix}⏱️ Aguardar: ${c.config.amount} ${c.config.unit}`;
+                                          } else {
+                                            label = `${prefix}${c.type} - ${c.id}`;
+                                          }
+                                          return (
+                                            <option key={c.id} value={c.id}>
+                                              {label}
+                                            </option>
+                                          );
+                                        })}
+                                        {candidates.length === 0 && (
+                                          <option value="">Nenhuma outra etapa encontrada</option>
+                                        )}
+                                      </select>
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </div>
+                              );
+                            })()}
+                          </div>
 
-                      {/* Delay options */}
-                      <div className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
-                        <label className="detail-label" style={{ fontWeight: 700, color: '#1e293b', marginBottom: 8, display: 'block' }}>
-                          Quando enviar?
-                        </label>
-                        {(() => {
-                          const waitCfg = selectedBlock.config.wait || { type: 'immediate', amount: '1', unit: 'dia' }
-                          return (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
-                                <input
-                                  type="radio"
-                                  name="waitType"
-                                  checked={waitCfg.type === 'immediate'}
-                                  onChange={() => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, type: 'immediate' })}
-                                />
-                                Imediatamente
-                              </label>
-
-                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
-                                <input
-                                  type="radio"
-                                  name="waitType"
-                                  checked={waitCfg.type === 'after'}
-                                  onChange={() => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, type: 'after' })}
-                                />
-                                Após um período
-                              </label>
-
-                              {waitCfg.type === 'after' && (
-                                <div className="detail-row" style={{ display: 'flex', gap: 8, paddingLeft: 22 }}>
-                                  <input
-                                    type="number"
-                                    className="detail-input"
-                                    min="1"
-                                    style={{ width: 80, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
-                                    value={waitCfg.amount || '1'}
-                                    onChange={(e) => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, amount: e.target.value })}
-                                  />
-                                  <select
-                                    className="detail-select"
-                                    style={{ flex: 1, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
-                                    value={waitCfg.unit || 'dia'}
-                                    onChange={(e) => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, unit: e.target.value })}
-                                  >
-                                    <option value="minuto">minuto(s)</option>
-                                    <option value="hora">hora(s)</option>
-                                    <option value="dia">dia(s)</option>
-                                  </select>
-                                </div>
-                              )}
-
-                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
-                                <input
-                                  type="radio"
-                                  name="waitType"
-                                  checked={waitCfg.type === 'before'}
-                                  onChange={() => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, type: 'before' })}
-                                />
-                                Antes de um período
-                              </label>
-
-                              {waitCfg.type === 'before' && (
-                                <div className="detail-row" style={{ display: 'flex', gap: 8, paddingLeft: 22 }}>
-                                  <input
-                                    type="number"
-                                    className="detail-input"
-                                    min="1"
-                                    style={{ width: 80, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
-                                    value={waitCfg.amount || '1'}
-                                    onChange={(e) => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, amount: e.target.value })}
-                                  />
-                                  <select
-                                    className="detail-select"
-                                    style={{ flex: 1, padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)' }}
-                                    value={waitCfg.unit || 'dia'}
-                                    onChange={(e) => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, unit: e.target.value })}
-                                  >
-                                    <option value="minuto">minuto(s)</option>
-                                    <option value="hora">hora(s)</option>
-                                    <option value="dia">dia(s)</option>
-                                  </select>
-                                </div>
-                              )}
-
-                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', color: '#334155' }}>
-                                <input
-                                  type="radio"
-                                  name="waitType"
-                                  checked={waitCfg.type === 'date'}
-                                  onChange={() => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, type: 'date' })}
-                                />
-                                Data Programada (calendário)
-                              </label>
-
-                              {waitCfg.type === 'date' && (
-                                <div className="detail-row" style={{ paddingLeft: 22 }}>
-                                  <input
-                                    type="date"
-                                    className="detail-input"
-                                    style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--builder-border)', fontFamily: 'inherit' }}
-                                    value={waitCfg.date || ''}
-                                    onChange={(e) => updateBlockConfig(selectedBlock.id, 'wait', { ...waitCfg, date: e.target.value })}
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          )
-                        })()}
-                      </div>
-
-                      <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24, borderTop: '1px solid var(--builder-border-light)', paddingTop: 16 }}>
-                        <button className="btn btn-ghost" onClick={handleCancelEdit}>Cancelar</button>
-                        <button 
-                          className="btn btn-primary" 
-                          onClick={handleConfirmEdit} 
-                          disabled={!selectedBlock.config.piece}
-                          style={{ 
-                            background: selectedBlock.config.piece ? 'var(--caixa-blue)' : '#cbd5e1', 
-                            color: 'white',
-                            cursor: selectedBlock.config.piece ? 'pointer' : 'not-allowed',
-                            border: 'none'
-                          }}
-                        >
-                          Confirmar
-                        </button>
-                      </div>
+                          {renderWhenToExecute({
+                            title: 'Quando enviar?',
+                            radioName: 'sendWaitType',
+                            includeBefore: true,
+                            waitCfg: selectedBlock.config.wait || { type: 'immediate', amount: '1', unit: 'dia' },
+                            onChangeWait: (nextWait) => updateBlockConfig(selectedBlock.id, 'wait', nextWait),
+                            dateDesc: 'Envia em um dia específico do calendário.',
+                          })}
+                        </>
+                      )}
                     </>
                   )}
 
@@ -4683,6 +4550,7 @@ export default function CampaignBuilderPage() {
                     }
 
                     const handleAddCondition = () => {
+                      if (!isCheckValid) return
                       const updated = [...conditions, '']
                       updateBlockConfig(selectedBlock.id, {
                         conditions: updated,
@@ -4747,17 +4615,20 @@ export default function CampaignBuilderPage() {
                     return (
                       <>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
-                          <div style={{ background: '#FFF8F0', color: '#A65E00', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ background: '#FFF8F0', color: '#A65E00', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                             <GitBranch size={18} color="#A65E00" />
                           </div>
                           <div>
-                            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--caixa-blue)' }}>Verificar</div>
-                            <div style={{ fontSize: 12, color: 'var(--builder-muted)' }}>Crie caminhos de "sim" e "não" na jornada.</div>
+                            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--caixa-blue)' }}>Condição</div>
+                            <div style={{ fontSize: 12, color: 'var(--builder-muted)' }}>Crie regras para decidir qual caminho a jornada deve seguir.</div>
                           </div>
                         </div>
 
                         <div className="detail-field">
-                          <label className="detail-label" style={{ fontWeight: 700, marginBottom: 8, display: 'block' }}>Pergunta de Ação</label>
+                          <label className="detail-label" style={{ fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span>Pergunta de ação</span>
+                            <span className="required-badge">Obrigatório</span>
+                          </label>
                           <div className="autocomplete-container" style={{ position: 'relative' }}>
                             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                               <input
@@ -4939,174 +4810,33 @@ export default function CampaignBuilderPage() {
                           </div>
                         </div>
 
-                        {/* Elegibilidade Extra */}
-                        <div className="detail-field" style={{ marginTop: 8 }}>
-                          <label className="detail-label" style={{ marginBottom: 8, display: 'block', fontWeight: 700 }}>CONDIÇÕES DE ELEGIBILIDADE EXTRA</label>
-                          {conditions.length > 0 && (
-                            <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-                              <button
-                                type="button"
-                                onClick={() => handleOperatorChange('E')}
-                                style={{
-                                  padding: '4px 12px',
-                                  fontSize: 13,
-                                  fontWeight: 700,
-                                  borderRadius: 4,
-                                  border: `1.5px solid ${selectedBlock.config.operator === 'E' ? 'var(--caixa-blue)' : '#d1d9e0'}`,
-                                  background: selectedBlock.config.operator === 'E' ? 'var(--caixa-blue-bg)' : '#ffffff',
-                                  color: selectedBlock.config.operator === 'E' ? 'var(--caixa-blue)' : '#4a5568',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s'
-                                }}
-                              >
-                                E
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOperatorChange('OU')}
-                                style={{
-                                  padding: '4px 12px',
-                                  fontSize: 13,
-                                  fontWeight: 700,
-                                  borderRadius: 4,
-                                  border: `1.5px solid ${selectedBlock.config.operator === 'OU' ? 'var(--caixa-blue)' : '#d1d9e0'}`,
-                                  background: selectedBlock.config.operator === 'OU' ? 'var(--caixa-blue-bg)' : '#ffffff',
-                                  color: selectedBlock.config.operator === 'OU' ? 'var(--caixa-blue)' : '#4a5568',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s'
-                                }}
-                              >
-                                OU
-                              </button>
-                            </div>
-                          )}
+                        {renderExtraEligibility({
+                          enabled: isCheckValid,
+                          disabledHint: 'Defina a pergunta de ação para liberar regras adicionais',
+                          conditions,
+                          operator: selectedBlock.config.operator || 'E',
+                          onOperatorChange: handleOperatorChange,
+                          onUpdate: handleUpdateCondition,
+                          onDelete: handleDeleteCondition,
+                          onAdd: handleAddCondition,
+                        })}
 
-                          {conditions.map((cond, idx) => (
-                            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, position: 'relative' }}>
-                              <SearchableRuleSelect
-                                value={cond}
-                                onChange={(val) => handleUpdateCondition(idx, val)}
-                                placeholder="Busque um evento ou crie um"
-                                categories={RULE_CATEGORIES}
-                                recentItems={recentTriggers}
-                                onAddRecent={(item) => {
-                                  setRecentTriggers(prev => {
-                                    const updated = [item, ...prev.filter(x => x !== item)];
-                                    return updated.slice(0, 5);
-                                  });
-                                }}
-                                autoFocus={idx === conditions.length - 1 && !cond}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteCondition(idx)}
-                                style={{
-                                  background: 'none',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  color: '#718096',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  padding: '6px',
-                                  borderRadius: '4px',
-                                  transition: 'all 0.15s'
-                                }}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.color = '#dc2626';
-                                  e.currentTarget.style.background = '#fee2e2';
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.color = '#718096';
-                                  e.currentTarget.style.background = 'none';
-                                }}
-                                title="Excluir regra"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          ))}
+                        {isCheckValid && renderWhenToExecute({
+                          title: 'Quando verificar?',
+                          radioName: 'checkWaitType',
+                          includeBefore: false,
+                          waitCfg: selectedBlock.config.wait || { type: 'immediate', amount: '1', unit: 'dia' },
+                          onChangeWait: (nextWait) => updateBlockConfig(selectedBlock.id, 'wait', nextWait),
+                          dateDesc: 'Verifica em um dia específico do calendário.',
+                        })}
 
-                          <button
-                            type="button"
-                            onClick={handleAddCondition}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              padding: '6px 12px',
-                              borderRadius: 6,
-                              border: '1.5px solid #d1d9e0',
-                              background: '#ffffff',
-                              color: '#1a1a2e',
-                              fontSize: 12,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              marginTop: 6,
-                              boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                              transition: 'all 0.15s'
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.borderColor = 'var(--caixa-blue)';
-                              e.currentTarget.style.background = '#f8fafc';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.borderColor = '#d1d9e0';
-                              e.currentTarget.style.background = '#ffffff';
-                            }}
-                          >
-                            <Plus size={14} /> Adicionar regra
-                          </button>
-                        </div>
-
-                        <div style={{ marginTop: 12, padding: 12, background: 'var(--builder-bg)', border: '1px solid var(--builder-border-light)', borderRadius: 8, fontSize: 11, color: 'var(--builder-muted)', lineHeight: 1.4 }}>
+                        <div style={{ marginTop: 4, padding: 12, background: 'var(--builder-bg)', border: '1px solid var(--builder-border-light)', borderRadius: 8, fontSize: 11, color: 'var(--builder-muted)', lineHeight: 1.4 }}>
                           <div style={{ fontWeight: 600, color: 'var(--text-color)', marginBottom: 4 }}>💡 Direcione a jornada conforme o resultado</div>
                           A ramificação gerará caminhos automáticos para <strong>✓ Sim</strong> e <strong>✗ Não</strong>, permitindo que você tome ações distintas dependendo da resposta do cliente.
-                        </div>
-
-                        <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24, borderTop: '1px solid var(--builder-border-light)', paddingTop: 16 }}>
-                          <button className="btn btn-ghost" onClick={handleCancelEdit}>Cancelar</button>
-                          <button className="btn btn-primary" onClick={handleConfirmEdit} style={{ background: 'var(--caixa-blue)', color: 'white' }}>Confirmar</button>
                         </div>
                       </>
                     );
                   })()}
-
-                  {/* END BLOCK CONFIG */}
-                  {selectedBlock.type === 'end' && (
-                    <>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
-                        <div style={{ background: '#f1f2f5', color: '#718096', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Flag size={18} color="#718096" />
-                        </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--caixa-blue)' }}>Encerramento</div>
-                          <div style={{ fontSize: 12, color: 'var(--builder-muted)' }}>Defina o encerramento da jornada para o cliente neste ponto.</div>
-                        </div>
-                      </div>
-
-                      <div className="detail-field">
-                        <label className="detail-label" style={{ fontWeight: 700, marginBottom: 8, display: 'block' }}>Motivo do Encerramento</label>
-                        <select
-                          className="detail-select"
-                          style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--builder-border)', background: '#ffffff', fontSize: 13, fontWeight: 500, color: '#334155' }}
-                          value={selectedBlock.config.reason}
-                          onChange={(e) => updateBlockConfig(selectedBlock.id, 'reason', e.target.value)}
-                        >
-                          <option value="">Selecionar motivo...</option>
-                          <option value="Conversão realizada">Conversão realizada com sucesso</option>
-                          <option value="Sem elegibilidade">Sem elegibilidade comercial</option>
-                          <option value="Jornada concluída">Jornada concluída por inatividade</option>
-                          <option value="Opt-out comercial">Opt-out comercial no período</option>
-                        </select>
-                      </div>
-
-                      <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24, borderTop: '1px solid var(--builder-border-light)', paddingTop: 16 }}>
-                        <button className="btn btn-ghost" onClick={handleCancelEdit}>Cancelar</button>
-                        <button className="btn btn-primary" onClick={handleConfirmEdit} style={{ background: 'var(--caixa-blue)', color: 'white' }}>Confirmar</button>
-                      </div>
-                    </>
-                  )}
 
                   {/* CONNECTOR / RETORNO BLOCK CONFIG */}
                   {selectedBlock.type === 'connector' && (() => {
@@ -5119,7 +4849,7 @@ export default function CampaignBuilderPage() {
                           let lbl = ''
                           if (b.type === 'trigger') lbl = (b.config?.events || [])[0] || 'Início da campanha'
                           else if (b.type === 'send') lbl = b.config?.piece?.name || 'Enviar peça'
-                          else if (b.type === 'check') lbl = b.config?.question || 'Verificação'
+                          else if (b.type === 'check') lbl = b.config?.question || 'Condição'
                           availableSteps.push({ id: b.id, stepNum: num, label: lbl, type: b.type })
                         }
                         if (b.type === 'check') {
@@ -5137,6 +4867,7 @@ export default function CampaignBuilderPage() {
                     const isBackward = selTarget
                       ? selTarget.stepNum <= currentStepNum
                       : (selectedBlock.config?.direction === 'backward')
+                    const filteredSteps = availableSteps.filter(s => isBackward ? s.stepNum <= currentStepNum : s.stepNum > currentStepNum)
 
                     const timing = selectedBlock.config?.timing || 'immediate'
                     const delay = selectedBlock.config?.delay || { amount: '1', unit: 'dia' }
@@ -5151,10 +4882,10 @@ export default function CampaignBuilderPage() {
                           </div>
                           <div>
                             <div style={{ fontWeight: 700, fontSize: 14, color: '#1e293b' }}>
-                              {isBackward ? 'Configurar Retorno na Jornada' : 'Configurar Conexão na Jornada'}
+                              {isBackward ? 'Configurar Retorno na Jornada' : 'Configurar Avanço na Jornada'}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--builder-muted)' }}>
-                              {isBackward ? 'Defina para qual etapa o cliente retornará e as regras de repetição.' : 'Defina para qual etapa posterior o cliente será direcionado.'}
+                              {isBackward ? 'Defina para qual etapa anterior o cliente retornará e as regras de repetição.' : 'Defina para qual etapa posterior existente o cliente será direcionado.'}
                             </div>
                           </div>
                         </div>
@@ -5162,10 +4893,10 @@ export default function CampaignBuilderPage() {
                         {/* Etapa de Destino */}
                         <div className="detail-field" style={{ marginTop: 4 }}>
                           <label className="detail-label" style={{ fontWeight: 700, color: '#1e293b', marginBottom: 4, display: 'block' }}>
-                            {isBackward ? 'Para qual etapa deseja retornar?' : 'Etapa de destino'}
+                            {isBackward ? 'Para qual etapa deseja retornar?' : 'Para qual etapa deseja avançar?'}
                           </label>
                           <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
-                            {isBackward ? 'Escolha a etapa anterior para onde o fluxo irá voltar.' : 'Escolha a próxima etapa do fluxo.'}
+                            {isBackward ? 'Escolha a etapa anterior para onde o fluxo irá voltar.' : 'Escolha uma etapa posterior já criada no fluxo.'}
                           </div>
                           <select
                             className="detail-select"
@@ -5187,7 +4918,7 @@ export default function CampaignBuilderPage() {
                             }}
                           >
                             <option value="">Selecione uma etapa...</option>
-                            {availableSteps.map(s => (
+                            {(filteredSteps.length > 0 ? filteredSteps : availableSteps).map(s => (
                               <option key={s.id} value={s.id}>
                                 Etapa {s.stepNum} • {s.label}
                               </option>
@@ -5318,15 +5049,189 @@ export default function CampaignBuilderPage() {
                             </label>
                           </div>
                         )}
-
-                        <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24, borderTop: '1px solid var(--builder-border-light)', paddingTop: 16 }}>
-                          <button className="btn btn-ghost" onClick={handleCancelEdit}>Cancelar</button>
-                          <button className="btn btn-primary" onClick={handleConfirmEdit} style={{ background: 'var(--caixa-blue)', color: 'white' }}>Confirmar</button>
-                        </div>
                       </>
                     )
                   })()}
+                </div>
 
+                {/* Fixed Modal Footer outside scrollable modal-body */}
+                <div
+                  className="modal-footer"
+                  style={{
+                    justifyContent: selectedBlock.type === 'trigger' ? 'space-between' : 'flex-end',
+                  }}
+                >
+                  {selectedBlock.type === 'trigger' && (
+                    <button
+                      type="button"
+                      data-tour="modal-how-it-works"
+                      onClick={() => {
+                        setActiveTour('evento');
+                        setTourStep(0);
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--caixa-blue)',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '6px 8px',
+                        borderRadius: 6,
+                      }}
+                    >
+                      <HelpCircle size={15} /> Como funciona?
+                    </button>
+                  )}
+                  <div style={{ display: 'flex', gap: 12 }}>
+                    <button type="button" className="btn btn-ghost" onClick={handleCancelEdit}>
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={isConfirmDisabled}
+                      onClick={handleConfirmEdit}
+                      style={{
+                        background: isConfirmDisabled ? '#cbd5e1' : 'var(--caixa-orange)',
+                        color: 'white',
+                        border: 'none',
+                        cursor: isConfirmDisabled ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      Confirmar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            )
+          })()}
+
+          {/* Modal de confirmação: Sair sem salvar? */}
+          {confirmDiscardOpen && (
+            <div
+              className="modal-overlay"
+              style={{ zIndex: 2200, animation: 'fadeIn 0.15s ease' }}
+            >
+              <div
+                className="modal-container"
+                style={{ maxWidth: 420 }}
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="modal-sair-sem-salvar-title"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="modal-header">
+                  <div id="modal-sair-sem-salvar-title" className="modal-title" style={{ color: '#0f172a' }}>
+                    Sair sem salvar?
+                  </div>
+                  <button
+                    className="modal-close"
+                    onClick={() => setConfirmDiscardOpen(null)}
+                    aria-label="Continuar editando"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="modal-body" style={{ padding: '20px 24px', fontSize: 14, color: '#475569' }}>
+                  As alterações feitas não serão salvas.
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      if (confirmDiscardOpen === 'block') {
+                        handleCancelEdit()
+                      } else {
+                        setInsertTarget(null)
+                        setConnectorConfigOpen(false)
+                        setConnectorTargetId(null)
+                        setConfirmDiscardOpen(null)
+                      }
+                    }}
+                  >
+                    Sair sem salvar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ background: 'var(--caixa-orange)', color: '#fff', border: 'none' }}
+                    onClick={() => setConfirmDiscardOpen(null)}
+                  >
+                    Continuar editando
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal de confirmação: Começar do zero / Trocar modelo */}
+          {confirmResetModal && (
+            <div
+              className="modal-overlay"
+              style={{ zIndex: 2200, animation: 'fadeIn 0.15s ease' }}
+            >
+              <div
+                className="modal-container"
+                style={{ maxWidth: 440 }}
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="modal-confirm-reset-title"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="modal-header">
+                  <div id="modal-confirm-reset-title" className="modal-title" style={{ color: '#0f172a' }}>
+                    {confirmResetModal.type === 'zero'
+                      ? 'Começar do zero?'
+                      : `Carregar modelo "${confirmResetModal.name}"?`}
+                  </div>
+                  <button
+                    className="modal-close"
+                    onClick={() => setConfirmResetModal(null)}
+                    aria-label="Cancelar"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="modal-body" style={{ padding: '20px 24px', fontSize: 14, color: '#475569', lineHeight: 1.5 }}>
+                  {confirmResetModal.type === 'zero'
+                    ? 'Todas as etapas configuradas no fluxo atual serão removidas e você voltará para a tela inicial de escolha.'
+                    : `Ao carregar o modelo "${confirmResetModal.name}", todas as etapas configuradas no fluxo atual serão substituídas.`}
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setConfirmResetModal(null)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ background: 'var(--caixa-orange)', color: '#fff', border: 'none' }}
+                    onClick={() => {
+                      const action = confirmResetModal
+                      setConfirmResetModal(null)
+                      if (action.type === 'zero') {
+                        setBlocks([])
+                        setLoadedTemplateName(null)
+                        setSelectedId(null)
+                        setInsertTarget(null)
+                        setBuilderView('select')
+                        setTimeout(resetPanToCenter, 30)
+                      } else {
+                        loadTemplate(action.key)
+                      }
+                    }}
+                  >
+                    {confirmResetModal.type === 'zero' ? 'Sim, começar do zero' : 'Sim, substituir fluxo'}
+                  </button>
                 </div>
               </div>
             </div>
@@ -5420,7 +5325,12 @@ export default function CampaignBuilderPage() {
             }
             return `${amt} ${unit} antes`;
           }
-          if (type === 'date') return `em ${w.date}`;
+          if (type === 'date') {
+            if (!w.date) return 'em data programada';
+            const parts = String(w.date).split('-');
+            const formattedDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : w.date;
+            return `em ${formattedDate}${w.time ? ` às ${w.time}` : ''}`;
+          }
           return 'imediatamente';
         };
 
@@ -5487,7 +5397,7 @@ export default function CampaignBuilderPage() {
                       <div>
                         <div style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>Tipo de disparo</div>
                         <div style={{ fontSize: 15, color: '#4b5563', fontWeight: 400 }}>
-                          {recorrenciaTipo === 'recorrente' ? `Recorrente (a cada ${recorrenciaIntervalo} ${getUnitLabel(recorrenciaFrequencia, recorrenciaIntervalo)})` : 'Disparo único'}
+                          {recorrenciaTipo === 'recorrente' ? `Repetir periodicamente (a cada ${recorrenciaIntervalo} ${getUnitLabel(recorrenciaFrequencia, recorrenciaIntervalo)})` : 'Uma vez'}
                         </div>
                       </div>
                       <div>
@@ -5673,14 +5583,14 @@ export default function CampaignBuilderPage() {
             <span className="menu-icon">📨</span> Enviar peça de comunicação
           </div>
           <div className="menu-item" onClick={() => confirmAddBlock('check')}>
-            <span className="menu-icon">🔀</span> Verificar
+            <span className="menu-icon">🔀</span> Condição
           </div>
         </div>
       )}
 
       {/* ── Communication Piece Selector Modal ── */}
       {pecasModalOpen && (
-        <div className="modal-overlay" onClick={() => setPecasModalOpen(false)}>
+        <div className="modal-overlay">
           <div
             className="modal-container modal-lg"
             role="dialog"
@@ -5754,7 +5664,6 @@ export default function CampaignBuilderPage() {
         <div
           className="modal-overlay"
           style={{ animation: 'fadeIn 0.2s ease', zIndex: 10000 }}
-          onClick={() => setHowItWorksModalOpen(false)}
         >
           <div
             className="modal-container"
