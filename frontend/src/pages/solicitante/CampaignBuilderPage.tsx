@@ -55,66 +55,54 @@ import {
   type SelectOption as Option,
 } from '../../components/CampaignFormParts'
 
-const TOUR_EVENTO_KEY = 'caixa_tour_evento_completed'
-const TOUR_OUTROS_KEY = 'caixa_tour_outros_completed'
+const TOUR_CANVAS_KEY = 'caixa_tour_canvas_v2'
+const TOUR_EVENTO_KEY = 'caixa_tour_evento_v2'
+const TOUR_OUTROS_KEY = 'caixa_tour_outros_v2'
+const TOUR_SEND_KEY = 'caixa_tour_send_v2'
+const TOUR_CHECK_KEY = 'caixa_tour_check_v2'
+
+const TOUR_CANVAS_STEPS: TourStep[] = [
+  {
+    target: '[data-tour="canvas-viewport"]',
+    title: 'Navegue pelo fluxo arrastando a tela',
+    content: 'Clique e arraste em qualquer área livre do fundo para mover o fluxo para cima, para baixo ou para os lados. Você também pode usar o zoom no topo.',
+    placement: 'bottom',
+  },
+]
 
 const TOUR_EVENTO_STEPS: TourStep[] = [
   {
-    target: '[data-tour="event-trigger-block"]',
-    title: 'Escolha o que inicia a campanha',
-    content: 'O evento é o gatilho: quando ele acontece, o cliente entra na jornada.',
-    placement: 'bottom',
-  },
-  {
-    target: '[data-tour="add-rule-btn"]',
-    title: 'Combine mais de um evento',
-    content: 'Adicione outros eventos para definir com mais precisão quem entra na campanha.',
-    placement: 'top',
-  },
-  {
-    target: '[data-tour="operator-toggle"]',
-    title: 'E ou OU?',
-    content: 'E: o cliente precisa atender a todos os eventos. OU: basta atender a pelo menos um.',
-    placement: 'bottom',
-  },
-  {
     target: '[data-tour="event-search-input"]',
-    title: 'Não achou o evento? Crie na hora',
-    content: 'Digite o nome na busca e clique em Criar para cadastrar um novo evento.',
+    title: 'Escolha o que inicia a campanha',
+    content: 'Selecione um evento da lista ou digite para criar um novo. Depois, você poderá combinar regras adicionais com E ou OU.',
     placement: 'bottom',
-  },
-  {
-    target: '[data-tour="modal-how-it-works"]',
-    title: 'Esqueceu? Está sempre aqui',
-    content: 'Clique em Como funciona? sempre que quiser rever este guia.',
-    placement: 'top',
   },
 ]
 
 const TOUR_OUTROS_STEPS: TourStep[] = [
   {
-    target: '[data-tour="step-picker-send"]',
-    title: 'Peça de comunicação',
-    content: 'Escolha o conteúdo, mensagem ou comunicação que será enviada ao cliente.',
+    target: '[data-tour="step-picker-list"]',
+    title: 'Monte a jornada passo a passo',
+    content: 'Adicione uma Peça para enviar mensagens, uma Condição para criar caminhos de Sim e Não, ou conecte o fluxo a outras etapas.',
     placement: 'right',
   },
+]
+
+const TOUR_SEND_STEPS: TourStep[] = [
   {
-    target: '[data-tour="step-picker-check"]',
-    title: 'Verifique antes de seguir',
-    content: 'Cria uma regra sobre o cliente. A jornada se divide em dois caminhos: um para quem atende à regra (Sim) e outro para quem não atende (Não).',
-    placement: 'right',
-  },
-  {
-    target: '[data-tour="step-picker-connector"]',
-    title: 'Repetir uma etapa: volte para continuar o fluxo',
-    content: 'Conecte esta etapa a uma etapa anterior para que a campanha possa repetir uma verificação ou ação. Você também pode definir um limite de repetições.',
-    placement: 'right',
-  },
-  {
-    target: '[data-tour="step-picker-how-it-works"]',
-    title: 'Esqueceu? Está sempre aqui',
-    content: 'Clique em Como funciona? sempre que quiser rever este guia.',
+    target: '[data-tour="when-to-execute"]',
+    title: 'Defina quando enviar',
+    content: 'Escolha se o disparo será imediato, após/antes de um período ou em uma data programada.',
     placement: 'top',
+  },
+]
+
+const TOUR_CHECK_STEPS: TourStep[] = [
+  {
+    target: '[data-tour="send-modal-header"]',
+    title: 'Crie caminhos de Sim e Não',
+    content: 'Defina a pergunta da condição. O fluxo criará automaticamente duas ramificações abaixo para você configurar.',
+    placement: 'bottom',
   },
 ]
 
@@ -171,13 +159,13 @@ const BLOCK_META: Record<string, BlockMeta> = {
   },
   connector: {
     icon: (
-      <div style={{ background: '#E0E7FF', width: 24, height: 24, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <RotateCcw size={13} color="#6366f1" />
+      <div style={{ background: '#005CA9', width: 34, height: 34, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(0, 92, 169, 0.35)' }}>
+        <RotateCcw size={18} color="#ffffff" strokeWidth={2.5} />
       </div>
     ),
     label: 'Voltar para etapa',
     badge: 'Retorno',
-    color: '#6366f1'
+    color: '#005CA9'
   },
 }
 
@@ -868,7 +856,7 @@ export default function CampaignBuilderPage() {
   const [loadedTemplateName, setLoadedTemplateName] = useState<string | null>(null)
 
   // Guided Tour states
-  const [activeTour, setActiveTour] = useState<'evento' | 'outros' | null>(null)
+  const [activeTour, setActiveTour] = useState<'canvas' | 'evento' | 'outros' | 'send' | 'check' | null>(null)
   const [tourStep, setTourStep] = useState(0)
   const [pulseAddButton, setPulseAddButton] = useState(false)
   const [howItWorksModalOpen, setHowItWorksModalOpen] = useState(false)
@@ -904,6 +892,8 @@ export default function CampaignBuilderPage() {
       return () => clearTimeout(t)
     }
   }, [step, resetPanToCenter])
+
+  // Contextual 1-step micro-tutorials moved below selectedBlock initialization
 
   // Detect if there are blocks/branches below the visible canvas viewport
   useEffect(() => {
@@ -950,7 +940,11 @@ export default function CampaignBuilderPage() {
     const dy = e.clientY - lastPointer.current.y
     lastPointer.current = { x: e.clientX, y: e.clientY }
     setPanOffset(prev => ({ x: prev.x + dx, y: prev.y + dy }))
-  }, [])
+    if (activeTour === 'canvas' && (Math.abs(dx) > 1 || Math.abs(dy) > 1)) {
+      localStorage.setItem(TOUR_CANVAS_KEY, 'true')
+      setActiveTour(null)
+    }
+  }, [activeTour])
 
   const handleViewportPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     isPanning.current = false
@@ -1283,6 +1277,54 @@ export default function CampaignBuilderPage() {
     if (!selectedId) return null
     return findBlock(selectedId, blocks)
   }, [selectedId, blocks])
+
+  // Contextual 1-step micro-tutorials (triggered once per screen/modal)
+  useEffect(() => {
+    if (step === 2 && builderView === 'canvas' && !selectedId && !insertTarget && !pecasModalOpen && !howItWorksModalOpen) {
+      if (!localStorage.getItem(TOUR_CANVAS_KEY)) {
+        const t = setTimeout(() => {
+          setActiveTour('canvas')
+          setTourStep(0)
+        }, 250)
+        return () => clearTimeout(t)
+      }
+    }
+  }, [step, builderView, selectedId, insertTarget, pecasModalOpen, howItWorksModalOpen])
+
+  useEffect(() => {
+    if (insertTarget && !connectorConfigOpen && !localStorage.getItem(TOUR_OUTROS_KEY)) {
+      const t = setTimeout(() => {
+        setActiveTour('outros')
+        setTourStep(0)
+      }, 180)
+      return () => clearTimeout(t)
+    }
+  }, [insertTarget, connectorConfigOpen])
+
+  useEffect(() => {
+    if (!selectedId || !selectedBlock || pecasModalOpen) return
+    if (selectedBlock.type === 'trigger' && !localStorage.getItem(TOUR_EVENTO_KEY)) {
+      const t = setTimeout(() => {
+        setActiveTour('evento')
+        setTourStep(0)
+      }, 180)
+      return () => clearTimeout(t)
+    }
+    if (selectedBlock.type === 'send' && selectedBlock.config?.piece && !localStorage.getItem(TOUR_SEND_KEY)) {
+      const t = setTimeout(() => {
+        setActiveTour('send')
+        setTourStep(0)
+      }, 180)
+      return () => clearTimeout(t)
+    }
+    if (selectedBlock.type === 'check' && !localStorage.getItem(TOUR_CHECK_KEY)) {
+      const t = setTimeout(() => {
+        setActiveTour('check')
+        setTourStep(0)
+      }, 180)
+      return () => clearTimeout(t)
+    }
+  }, [selectedId, selectedBlock, pecasModalOpen])
 
   function updateBlockConfig(blockId: string, key: string | Record<string, any>, value?: any) {
     setBlocks(prevBlocks => {
@@ -1878,29 +1920,12 @@ export default function CampaignBuilderPage() {
 
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {isBackward ? <RotateCcw size={14} color="#6366f1" /> : <ChevronRight size={14} color="#6366f1" />}
-            <strong style={{ color: '#1e293b' }}>
-              {isBackward
-                ? (blockNumbersMap[b.id] ? `Etapa ${blockNumbersMap[b.id]} • Retorno` : 'Retorno')
-                : (blockNumbersMap[b.id] ? `Etapa ${blockNumbersMap[b.id]} • Seguir para` : 'Seguir para')}
-            </strong>
-          </div>
-          {delayText && (
-            <span style={{
-              fontSize: '11px', background: '#f1f5f9', padding: '2px 8px',
-              borderRadius: '12px', fontWeight: 600, color: '#475569',
-              display: 'inline-flex', alignItems: 'center', gap: '3px', alignSelf: 'flex-start'
-            }}>
-              ⏱️ Após {delayText}
-            </span>
-          )}
           <div style={{ fontSize: '12px', color: '#475569' }}>
             {isBackward ? 'Volta para' : 'Segue para'} etapa {targetStepNum || '?'}
             {targetInfo && <> • {targetInfo.title}</>}
           </div>
           {isBackward && b.config.maxRepetitions && (
-            <div style={{ fontSize: '11px', color: '#6366f1', fontWeight: 600 }}>
+            <div style={{ fontSize: '11px', color: '#005CA9', fontWeight: 600 }}>
               {b.config.maxRepetitions === -1 ? 'Ilimitado' : `Máximo: ${b.config.maxRepetitions}x`}
             </div>
           )}
@@ -1910,7 +1935,13 @@ export default function CampaignBuilderPage() {
     return null
   }
 
-  function renderBlockWaitHeader(b: any) {
+  function getBlockTimingLabel(b: any): string | null {
+    if (b.type === 'connector') {
+      if (b.config?.timing === 'delay') {
+        return `Após: ${b.config.delay?.amount || '1'} ${b.config.delay?.unit || 'dia'}`
+      }
+      return null
+    }
     if (b.type !== 'send' && b.type !== 'check') return null
     const w = b.config.wait || { type: 'immediate' }
     if (b.type === 'check' && w.type === 'immediate' && (!w.anchor || w.anchor === 'previous')) {
@@ -1929,28 +1960,20 @@ export default function CampaignBuilderPage() {
       const amt = w.amount || '1'
       let unit = w.unit || 'dia'
       if (amt === '1') {
-        if (unit.endsWith('s')) {
-          unit = unit.slice(0, -1)
-        }
+        if (unit.endsWith('s')) unit = unit.slice(0, -1)
       } else {
-        if (!unit.endsWith('s')) {
-          unit = unit + 's'
-        }
+        if (!unit.endsWith('s')) unit = unit + 's'
       }
-      text = `${amt} ${unit}${suffix || ' após'}`
+      text = `Após: ${amt} ${unit}${suffix}`
     } else if (w.type === 'before') {
       const amt = w.amount || '1'
       let unit = w.unit || 'dia'
       if (amt === '1') {
-        if (unit.endsWith('s')) {
-          unit = unit.slice(0, -1)
-        }
+        if (unit.endsWith('s')) unit = unit.slice(0, -1)
       } else {
-        if (!unit.endsWith('s')) {
-          unit = unit + 's'
-        }
+        if (!unit.endsWith('s')) unit = unit + 's'
       }
-      text = `${amt} ${unit} antes`
+      text = `Antes: ${amt} ${unit}`
     } else if (w.type === 'date') {
       if (w.date) {
         const [year, month, day] = w.date.split('-')
@@ -1962,22 +1985,7 @@ export default function CampaignBuilderPage() {
       text = `Imediatamente${suffix}`
     }
 
-    return (
-      <span style={{
-        marginLeft: 'auto',
-        fontSize: '11px',
-        color: '#475569',
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '4px',
-        background: '#f1f5f9',
-        padding: '3px 8px',
-        borderRadius: '12px',
-        fontWeight: 600
-      }}>
-        ⏱️ {text}
-      </span>
-    )
+    return text
   }
 
   function renderInlineAddBtn(onClickInsert: () => void, isEnd?: boolean, isPulsing?: boolean) {
@@ -2081,88 +2089,82 @@ export default function CampaignBuilderPage() {
       // Backward connectors that point to this block
       const incomingReturns = returnsToMap[block.id] ?? [];
       const isAutoEnd = block.type === 'end' || block.id === 'end_auto' || block.id.startsWith('end_auto_');
+      const timingLabel = getBlockTimingLabel(block);
       return (
       <div id={`canvas-block-${block.id}`} className={`canvas-block${block.type === 'connector' && block.config?.direction === 'backward' ? ' connector-backward' : ''}`} style={{ position: 'relative' }} key={block.id}>
+        {(timingLabel || incomingReturns.length > 0) && (
+          <div className="block-top-pills">
+            {timingLabel && (
+              <span className="block-timing-pill">
+                <Clock size={12} color="#475569" />
+                {timingLabel}
+              </span>
+            )}
+            {incomingReturns.map((ret, ri) => {
+              const flatAll = (() => {
+                const flatten = (list: any[]): any[] => {
+                  let f: any[] = [];
+                  for (const b of list) {
+                    f.push(b);
+                    if (b.config?.yes) f = f.concat(flatten(b.config.yes));
+                    if (b.config?.no) f = f.concat(flatten(b.config.no));
+                  }
+                  return f;
+                };
+                return flatten(blocks);
+              })();
+              const maxRep = ret.maxRepetitions;
+              const tooltipText = `Retorno para esta etapa${maxRep ? (maxRep === -1 ? ' · Ilimitado' : ` · Máx. ${maxRep}×`) : ''} — Clique para editar`;
+              let prevStepNum: number | string = blockNumbersMap[ret.connectorId] !== undefined ? blockNumbersMap[ret.connectorId] : '?';
+              if (prevStepNum === '?') {
+                const connectorIdx = flatAll.findIndex((b: any) => b.id === ret.connectorId);
+                for (let ci = connectorIdx - 1; ci >= 0; ci--) {
+                  const pb = flatAll[ci];
+                  if (blockNumbersMap[pb.id] !== undefined) { prevStepNum = blockNumbersMap[pb.id] + 1; break; }
+                }
+              }
+              return (
+                <div
+                  key={ret.connectorId + ri}
+                  title={tooltipText}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedId(ret.connectorId);
+                  }}
+                  style={{
+                    background: '#005CA9',
+                    color: '#fff',
+                    borderRadius: '20px',
+                    padding: '3px 8px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    cursor: 'pointer',
+                    boxShadow: '0 1px 4px rgba(0, 92, 169, 0.35)',
+                    border: '1.5px solid #004c8c',
+                    userSelect: 'none',
+                  }}
+                >
+                  <RotateCcw size={11} />
+                  Retorno da etapa {prevStepNum}
+                  {maxRep ? <span style={{ opacity: 0.8, fontWeight: 500 }}>· Máx. {maxRep}×</span> : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div
           className={`block-card type-${block.type} ${selectedId === block.id ? 'selected' : ''} ${isAutoEnd ? 'auto-end' : ''}`}
           onClick={(e) => { e.stopPropagation(); if (!isAutoEnd) setSelectedId(block.id); }}
         >
-          {/* Return-from badge — shown on the TARGET block of backward connectors */}
-          {incomingReturns.length > 0 && (
-            <div style={{ position: 'absolute', top: -12, right: 12, display: 'flex', gap: 4, zIndex: 20 }}>
-              {incomingReturns.map((ret, ri) => {
-                const flatAll = (() => {
-                  const flatten = (list: any[]): any[] => {
-                    let f: any[] = [];
-                    for (const b of list) {
-                      f.push(b);
-                      if (b.config?.yes) f = f.concat(flatten(b.config.yes));
-                      if (b.config?.no) f = f.concat(flatten(b.config.no));
-                    }
-                    return f;
-                  };
-                  return flatten(blocks);
-                })();
-                const maxRep = ret.maxRepetitions;
-                const tooltipText = `Retorno para esta etapa${maxRep ? (maxRep === -1 ? ' · Ilimitado' : ` · Máx. ${maxRep}×`) : ''} — Clique para editar`;
-                // Step number of the connector
-                let prevStepNum: number | string = blockNumbersMap[ret.connectorId] !== undefined ? blockNumbersMap[ret.connectorId] : '?';
-                if (prevStepNum === '?') {
-                  const connectorIdx = flatAll.findIndex((b: any) => b.id === ret.connectorId);
-                  for (let ci = connectorIdx - 1; ci >= 0; ci--) {
-                    const pb = flatAll[ci];
-                    if (blockNumbersMap[pb.id] !== undefined) { prevStepNum = blockNumbersMap[pb.id] + 1; break; }
-                  }
-                }
-                return (
-                  <div
-                    key={ret.connectorId + ri}
-                    title={tooltipText}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedId(ret.connectorId);
-                    }}
-                    style={{
-                      background: '#6366f1',
-                      color: '#fff',
-                      borderRadius: '20px',
-                      padding: '3px 8px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      cursor: 'pointer',
-                      boxShadow: '0 1px 4px rgba(99,102,241,0.35)',
-                      border: '1.5px solid #4f46e5',
-                      userSelect: 'none',
-                    }}
-                  >
-                    <RotateCcw size={11} />
-                    Retorno da etapa {prevStepNum}
-                    {maxRep ? <span style={{ opacity: 0.8, fontWeight: 500 }}>· Máx. {maxRep}×</span> : null}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
           <div className="block-header">
             <span className="block-type-badge">
               {stepNum ? `Etapa ${stepNum} • ` : ''}
               {block.type === 'connector' ? (block.config?.direction === 'backward' ? 'Retorno' : 'Conexão') : BLOCK_META[block.type]?.badge}
             </span>
             <span style={{ display: 'flex', alignItems: 'center' }}>{BLOCK_META[block.type]?.icon}</span>
-            {block.type === 'connector' && block.config?.timing === 'delay' && (
-              <span style={{
-                marginLeft: 'auto', fontSize: '11px', color: '#475569',
-                display: 'inline-flex', alignItems: 'center', gap: '4px',
-                background: '#f1f5f9', padding: '3px 8px', borderRadius: '12px', fontWeight: 600
-              }}>
-                ⏱️ Após : {block.config.delay?.amount || '1'} {block.config.delay?.unit || 'dia'}
-              </span>
-            )}
-            {block.type !== 'connector' && renderBlockWaitHeader(block)}
             {!isAutoEnd && (
               <button
                 className="block-delete"
@@ -3105,6 +3107,7 @@ export default function CampaignBuilderPage() {
 
             <div
               className="canvas-viewport"
+              data-tour="canvas-viewport"
               ref={viewportRef}
               onPointerDown={handleViewportPointerDown}
               onPointerMove={handleViewportPointerMove}
@@ -3178,6 +3181,76 @@ export default function CampaignBuilderPage() {
                 )}
               </div>
 
+              {activeTour === 'canvas' && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: 24,
+                    right: 24,
+                    zIndex: 40,
+                    pointerEvents: 'none',
+                    animation: 'fadeIn 0.25s ease',
+                  }}
+                >
+                  <div
+                    style={{
+                      pointerEvents: 'auto',
+                      background: '#ffffff',
+                      border: '1.5px solid #005CA9',
+                      borderRadius: 12,
+                      padding: '16px 18px',
+                      width: 290,
+                      boxShadow: '0 12px 28px rgba(0, 92, 169, 0.22)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
+                        Arraste a tela para navegar
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          localStorage.setItem(TOUR_CANVAS_KEY, 'true')
+                          setActiveTour(null)
+                        }}
+                        aria-label="Fechar dica"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#94a3b8',
+                          cursor: 'pointer',
+                          fontSize: 14,
+                          padding: 2,
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div
+                      style={{
+                        height: 64,
+                        background: '#f8fafc',
+                        border: '1px dashed #cbd5e1',
+                        borderRadius: 8,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        position: 'relative',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <span className="canvas-drag-hand" aria-hidden="true">🖐️</span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.4 }}>
+                      Clique e arraste em qualquer área livre do fundo. Esta dica fecha automaticamente ao mover a tela.
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {hasContentBelow && (
                 <button
                   type="button"
@@ -3237,7 +3310,7 @@ export default function CampaignBuilderPage() {
                       <div style={{ fontSize: 13, color: 'var(--builder-muted)', marginBottom: 16 }}>
                         Selecione o tipo de etapa a ser adicionado à sua jornada
                       </div>
-                      <div className="step-picker-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div className="step-picker-list" data-tour="step-picker-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                         {[
                           {
                             key: 'send',
@@ -3842,7 +3915,7 @@ export default function CampaignBuilderPage() {
               onChangeWait: (nextWait: any) => void
               dateDesc: string
             }) => (
-              <div className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
+              <div data-tour="when-to-execute" className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
                 <label className="detail-label" style={{ fontWeight: 700, color: '#1e293b', marginBottom: 10, display: 'block' }}>
                   {opts.title}
                 </label>
@@ -4346,7 +4419,7 @@ export default function CampaignBuilderPage() {
                   {/* SEND BLOCK CONFIG */}
                   {selectedBlock.type === 'send' && (
                     <>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
+                      <div data-tour="send-modal-header" style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
                         <div style={{ background: '#F8EAF3', color: '#4F213F', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           <Send size={18} color="#4F213F" />
                         </div>
@@ -4415,7 +4488,7 @@ export default function CampaignBuilderPage() {
                       {selectedBlock.config.piece && (
                         <>
                           {/* Timing Anchor Selector */}
-                          <div className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
+                          <div data-tour="when-to-execute" className="detail-field" style={{ borderTop: '1px solid var(--builder-border-light)', paddingTop: 16, marginTop: 4 }}>
                             <label className="detail-label" style={{ fontWeight: 700, color: '#1e293b', marginBottom: 8, display: 'block' }}>
                               Enviar depois de qual etapa?
                             </label>
@@ -4614,7 +4687,7 @@ export default function CampaignBuilderPage() {
 
                     return (
                       <>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
+                        <div data-tour="send-modal-header" style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
                           <div style={{ background: '#FFF8F0', color: '#A65E00', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                             <GitBranch size={18} color="#A65E00" />
                           </div>
@@ -4876,7 +4949,7 @@ export default function CampaignBuilderPage() {
 
                     return (
                       <>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
+                        <div data-tour="send-modal-header" style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--builder-border-light)', paddingBottom: 12 }}>
                           <div style={{ background: '#E0E7FF', color: '#6366f1', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             {isBackward ? <RotateCcw size={16} color="#6366f1" /> : <Link2 size={16} color="#6366f1" />}
                           </div>
@@ -5790,9 +5863,12 @@ export default function CampaignBuilderPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    localStorage.removeItem(TOUR_CANVAS_KEY);
                     localStorage.removeItem(TOUR_EVENTO_KEY);
                     localStorage.removeItem(TOUR_OUTROS_KEY);
-                    alert('Tutoriais redefinidos! Eles serão exibidos automaticamente na sua próxima navegação.');
+                    localStorage.removeItem(TOUR_SEND_KEY);
+                    localStorage.removeItem(TOUR_CHECK_KEY);
+                    alert('Dicas redefinidas! Elas serão exibidas automaticamente na sua próxima navegação.');
                     setHowItWorksModalOpen(false);
                   }}
                   style={{
@@ -5821,30 +5897,40 @@ export default function CampaignBuilderPage() {
         </div>
       )}
 
-      {/* Guided Tour Component */}
+      {/* Guided Tour Component (for modal/step tips; canvas drag tip has its own non-blocking overlay) */}
       <GuidedTour
-        isOpen={activeTour !== null}
-        steps={activeTour === 'evento' ? TOUR_EVENTO_STEPS : TOUR_OUTROS_STEPS}
+        isOpen={activeTour !== null && activeTour !== 'canvas'}
+        steps={
+          activeTour === 'canvas'
+            ? TOUR_CANVAS_STEPS
+            : activeTour === 'evento'
+              ? TOUR_EVENTO_STEPS
+              : activeTour === 'send'
+                ? TOUR_SEND_STEPS
+                : activeTour === 'check'
+                  ? TOUR_CHECK_STEPS
+                  : TOUR_OUTROS_STEPS
+        }
         currentStep={tourStep}
         onNext={() => setTourStep(s => s + 1)}
         onPrev={() => setTourStep(s => Math.max(0, s - 1))}
         onSkip={() => {
-          if (activeTour === 'evento') {
-            localStorage.setItem(TOUR_EVENTO_KEY, 'true');
-          } else if (activeTour === 'outros') {
-            localStorage.setItem(TOUR_OUTROS_KEY, 'true');
-          }
+          if (activeTour === 'canvas') localStorage.setItem(TOUR_CANVAS_KEY, 'true');
+          else if (activeTour === 'evento') localStorage.setItem(TOUR_EVENTO_KEY, 'true');
+          else if (activeTour === 'outros') localStorage.setItem(TOUR_OUTROS_KEY, 'true');
+          else if (activeTour === 'send') localStorage.setItem(TOUR_SEND_KEY, 'true');
+          else if (activeTour === 'check') localStorage.setItem(TOUR_CHECK_KEY, 'true');
           setActiveTour(null);
         }}
         onFinish={() => {
-          if (activeTour === 'evento') {
+          if (activeTour === 'canvas') localStorage.setItem(TOUR_CANVAS_KEY, 'true');
+          else if (activeTour === 'evento') {
             localStorage.setItem(TOUR_EVENTO_KEY, 'true');
-            setActiveTour(null);
             setPulseAddButton(true);
-          } else if (activeTour === 'outros') {
-            localStorage.setItem(TOUR_OUTROS_KEY, 'true');
-            setActiveTour(null);
-          }
+          } else if (activeTour === 'outros') localStorage.setItem(TOUR_OUTROS_KEY, 'true');
+          else if (activeTour === 'send') localStorage.setItem(TOUR_SEND_KEY, 'true');
+          else if (activeTour === 'check') localStorage.setItem(TOUR_CHECK_KEY, 'true');
+          setActiveTour(null);
         }}
       />
     </div>

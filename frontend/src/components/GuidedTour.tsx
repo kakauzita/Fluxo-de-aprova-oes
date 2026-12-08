@@ -279,19 +279,21 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
           <X size={16} />
         </button>
 
-        {/* Step indicator */}
-        <div
-          style={{
-            fontSize: 12,
-            fontWeight: 700,
-            color: '#005CA9',
-            marginBottom: 6,
-            textTransform: 'uppercase',
-            letterSpacing: '0.4px',
-          }}
-        >
-          Passo {currentStep + 1} de {steps.length}
-        </div>
+        {/* Step indicator (only when more than 1 step) */}
+        {steps.length > 1 && (
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: '#005CA9',
+              marginBottom: 6,
+              textTransform: 'uppercase',
+              letterSpacing: '0.4px',
+            }}
+          >
+            Passo {currentStep + 1} de {steps.length}
+          </div>
+        )}
 
         {/* Title */}
         <div
@@ -364,29 +366,31 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
               onMouseEnter={(e) => (e.currentTarget.style.background = '#004c8c')}
               onMouseLeave={(e) => (e.currentTarget.style.background = '#005CA9')}
             >
-              {isLast ? 'Concluir' : 'Próximo'}
+              {steps.length === 1 ? 'Entendi' : isLast ? 'Concluir' : 'Próximo'}
             </button>
           </div>
 
-          <div style={{ textAlign: 'center' }}>
-            <button
-              type="button"
-              onClick={onSkip}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#64748b',
-                fontSize: 12,
-                cursor: 'pointer',
-                padding: '2px 8px',
-                textDecoration: 'none',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-              onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-            >
-              Pular tour
-            </button>
-          </div>
+          {steps.length > 1 && (
+            <div style={{ textAlign: 'center' }}>
+              <button
+                type="button"
+                onClick={onSkip}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#64748b',
+                  fontSize: 12,
+                  cursor: 'pointer',
+                  padding: '2px 8px',
+                  textDecoration: 'none',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+              >
+                Pular tour
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
